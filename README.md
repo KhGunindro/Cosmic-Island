@@ -1,4 +1,4 @@
-# COSMIC Dynamic Island (`Cosmic-Island`)
+# COSMIC EXT Dynamic Island (`Cosmic-Island`)
 
 A native Rust `libcosmic` top-panel applet for **Pop!_OS COSMIC** modeled after an iPhone Dynamic Island.
 
