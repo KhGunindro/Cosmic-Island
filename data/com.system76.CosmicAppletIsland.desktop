@@ -1,0 +1,14 @@
+[Desktop Entry]
+Name=COSMIC Dynamic Island
+Comment=Compact Dynamic Island panel pill with frosted-glass control popup for COSMIC
+Type=Application
+Exec=cosmic-applet-island
+Terminal=false
+Categories=Utility;COSMIC;
+Keywords=COSMIC;Island;Clock;Calendar;Media;System;Timer;Notes;
+Icon=com.system76.CosmicAppletIsland
+StartupNotify=true
+NoDisplay=true
+X-CosmicApplet=true
+X-CosmicShrinkable=true
+X-CosmicHoverPopup=Auto

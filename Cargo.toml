@@ -1,0 +1,29 @@
+[package]
+name = "cosmic-applet-island"
+version = "0.4.0"
+edition = "2021"
+license = "MIT"
+description = "Native COSMIC Dynamic Island panel applet written in Rust with libcosmic"
+
+[dependencies]
+chrono = { version = "0.4", features = ["clock"] }
+dirs = "6.0"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+sysinfo = "0.33"
+tokio = { version = "1.43", features = ["rt-multi-thread", "macros", "time", "sync", "fs", "process"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+zbus = { version = "5.3", default-features = false, features = ["tokio"] }
+
+[dependencies.libcosmic]
+git = "https://github.com/pop-os/libcosmic.git"
+default-features = false
+features = ["applet", "applet-token", "dbus-config", "multi-window", "tokio", "wayland", "winit"]
+
+[profile.release]
+lto = "fat"
+codegen-units = 1
+opt-level = 3
+strip = true

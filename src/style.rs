@@ -1,0 +1,383 @@
+use cosmic::iced::{Background, Border, Color, Shadow, Vector};
+use cosmic::theme;
+use cosmic::widget::container;
+use cosmic::Theme;
+
+pub fn idle_pill_class(expanded: bool) -> theme::Container<'static> {
+    theme::Container::custom(move |theme: &Theme| {
+        let cosmic = theme.cosmic();
+        let is_dark = cosmic.is_dark;
+        let bg = if expanded {
+            if is_dark {
+                Color::from_rgba(0.16, 0.17, 0.20, 0.92)
+            } else {
+                Color::from_rgba(0.10, 0.11, 0.13, 0.92)
+            }
+        } else if is_dark {
+            Color::from_rgba(0.08, 0.09, 0.11, 0.84)
+        } else {
+            Color::from_rgba(0.07, 0.08, 0.10, 0.88)
+        };
+        let border_color = Color::from_rgba(1.0, 1.0, 1.0, if expanded { 0.22 } else { 0.12 });
+        container::Style {
+            text_color: Some(Color::WHITE),
+            background: Some(Background::Color(bg)),
+            border: Border {
+                color: border_color,
+                width: 1.0,
+                radius: 999.0.into(),
+            },
+            shadow: Shadow {
+                color: Color::from_rgba(0.0, 0.0, 0.0, 0.24),
+                offset: Vector::new(0.0, 2.0),
+                blur_radius: 8.0,
+            },
+            icon_color: Some(Color::WHITE),
+            snap: true,
+        }
+    })
+}
+
+pub fn indicator_chip_class() -> theme::Container<'static> {
+    theme::Container::custom(|_theme: &Theme| container::Style {
+        text_color: Some(Color::from_rgba(0.95, 0.97, 1.0, 0.95)),
+        background: Some(Background::Color(Color::from_rgba(1.0, 1.0, 1.0, 0.12))),
+        border: Border {
+            color: Color::from_rgba(1.0, 1.0, 1.0, 0.16),
+            width: 0.75,
+            radius: 999.0.into(),
+        },
+        shadow: Shadow::default(),
+        icon_color: Some(Color::WHITE),
+        snap: true,
+    })
+}
+
+pub fn eq_bar_class() -> theme::Container<'static> {
+    theme::Container::custom(|_theme: &Theme| container::Style {
+        text_color: None,
+        background: Some(Background::Color(Color::from_rgb(0.49, 0.83, 0.99))),
+        border: Border {
+            color: Color::TRANSPARENT,
+            width: 0.0,
+            radius: 999.0.into(),
+        },
+        shadow: Shadow::default(),
+        icon_color: None,
+        snap: true,
+    })
+}
+
+pub fn timer_chip_class() -> theme::Container<'static> {
+    theme::Container::custom(|_theme: &Theme| container::Style {
+        text_color: Some(Color::from_rgb(0.99, 0.90, 0.54)),
+        background: Some(Background::Color(Color::from_rgba(0.98, 0.75, 0.14, 0.18))),
+        border: Border {
+            color: Color::from_rgba(0.98, 0.75, 0.14, 0.28),
+            width: 0.75,
+            radius: 999.0.into(),
+        },
+        shadow: Shadow::default(),
+        icon_color: Some(Color::from_rgb(0.99, 0.90, 0.54)),
+        snap: true,
+    })
+}
+
+pub fn charging_chip_class() -> theme::Container<'static> {
+    theme::Container::custom(|_theme: &Theme| container::Style {
+        text_color: Some(Color::from_rgb(0.65, 0.95, 0.81)),
+        background: Some(Background::Color(Color::from_rgba(0.20, 0.83, 0.60, 0.18))),
+        border: Border {
+            color: Color::from_rgba(0.20, 0.83, 0.60, 0.28),
+            width: 0.75,
+            radius: 999.0.into(),
+        },
+        shadow: Shadow::default(),
+        icon_color: Some(Color::from_rgb(0.65, 0.95, 0.81)),
+        snap: true,
+    })
+}
+
+pub fn hotspot_chip_class() -> theme::Container<'static> {
+    theme::Container::custom(|_theme: &Theme| container::Style {
+        text_color: Some(Color::from_rgb(0.73, 0.90, 0.99)),
+        background: Some(Background::Color(Color::from_rgba(0.22, 0.74, 0.97, 0.20))),
+        border: Border {
+            color: Color::from_rgba(0.22, 0.74, 0.97, 0.30),
+            width: 0.75,
+            radius: 999.0.into(),
+        },
+        shadow: Shadow::default(),
+        icon_color: Some(Color::from_rgb(0.73, 0.90, 0.99)),
+        snap: true,
+    })
+}
+
+pub fn play_button_circle_class() -> theme::Container<'static> {
+    theme::Container::custom(|theme: &Theme| {
+        let is_dark = theme.cosmic().is_dark;
+        let (bg, fg) = if is_dark {
+            (
+                Color::from_rgb(0.98, 0.99, 1.0),
+                Color::from_rgb(0.05, 0.06, 0.08),
+            )
+        } else {
+            (
+                Color::from_rgb(0.07, 0.08, 0.10),
+                Color::from_rgb(0.98, 0.99, 1.0),
+            )
+        };
+        container::Style {
+            text_color: Some(fg),
+            background: Some(Background::Color(bg)),
+            border: Border {
+                color: Color::TRANSPARENT,
+                width: 0.0,
+                radius: 999.0.into(),
+            },
+            shadow: Shadow::default(),
+            icon_color: Some(fg),
+            snap: true,
+        }
+    })
+}
+
+pub fn transport_button_circle_class() -> theme::Container<'static> {
+    theme::Container::custom(|theme: &Theme| {
+        let is_dark = theme.cosmic().is_dark;
+        let bg = if is_dark {
+            Color::from_rgba(1.0, 1.0, 1.0, 0.08)
+        } else {
+            Color::from_rgba(0.08, 0.09, 0.12, 0.07)
+        };
+        container::Style {
+            text_color: None,
+            background: Some(Background::Color(bg)),
+            border: Border {
+                color: Color::TRANSPARENT,
+                width: 0.0,
+                radius: 999.0.into(),
+            },
+            shadow: Shadow::default(),
+            icon_color: None,
+            snap: true,
+        }
+    })
+}
+
+pub fn glass_card_class() -> theme::Container<'static> {
+    theme::Container::custom(|theme: &Theme| {
+        let cosmic = theme.cosmic();
+        let (bg, border) = if cosmic.is_dark {
+            (
+                Color::from_rgba(1.0, 1.0, 1.0, 0.06),
+                Color::from_rgba(1.0, 1.0, 1.0, 0.10),
+            )
+        } else {
+            (
+                Color::from_rgba(1.0, 1.0, 1.0, 0.56),
+                Color::from_rgba(0.08, 0.09, 0.12, 0.08),
+            )
+        };
+        container::Style {
+            text_color: None,
+            background: Some(Background::Color(bg)),
+            border: Border {
+                color: border,
+                width: 1.0,
+                radius: 16.0.into(),
+            },
+            shadow: Shadow::default(),
+            icon_color: None,
+            snap: true,
+        }
+    })
+}
+
+pub fn badge_surface_class(active: bool) -> theme::Container<'static> {
+    theme::Container::custom(move |theme: &Theme| {
+        let cosmic = theme.cosmic();
+        let accent = cosmic.accent_color();
+        let (bg, border) = if active {
+            (
+                Color::from_rgba(accent.red, accent.green, accent.blue, 0.22),
+                Color::from_rgba(accent.red, accent.green, accent.blue, 0.48),
+            )
+        } else if cosmic.is_dark {
+            (
+                Color::from_rgba(1.0, 1.0, 1.0, 0.07),
+                Color::from_rgba(1.0, 1.0, 1.0, 0.12),
+            )
+        } else {
+            (
+                Color::from_rgba(0.08, 0.09, 0.12, 0.05),
+                Color::from_rgba(0.08, 0.09, 0.12, 0.10),
+            )
+        };
+        container::Style {
+            text_color: None,
+            background: Some(Background::Color(bg)),
+            border: Border {
+                color: border,
+                width: 1.0,
+                radius: 999.0.into(),
+            },
+            shadow: Shadow::default(),
+            icon_color: None,
+            snap: true,
+        }
+    })
+}
+
+pub fn artwork_frame_class() -> theme::Container<'static> {
+    theme::Container::custom(|theme: &Theme| {
+        let cosmic = theme.cosmic();
+        let accent = cosmic.accent_color();
+        container::Style {
+            text_color: Some(Color::WHITE),
+            background: Some(Background::Color(Color::from_rgba(
+                accent.red,
+                accent.green,
+                accent.blue,
+                0.28,
+            ))),
+            border: Border {
+                color: Color::from_rgba(1.0, 1.0, 1.0, 0.14),
+                width: 1.0,
+                radius: 12.0.into(),
+            },
+            shadow: Shadow::default(),
+            icon_color: Some(Color::WHITE),
+            snap: true,
+        }
+    })
+}
+
+pub fn calendar_day_class(is_today: bool, is_selected: bool) -> theme::Container<'static> {
+    theme::Container::custom(move |theme: &Theme| {
+        let cosmic = theme.cosmic();
+        let accent = cosmic.accent_color();
+        let (bg, border, text_color) = if is_today {
+            (
+                Some(Background::Color(Color::from_rgb(
+                    accent.red,
+                    accent.green,
+                    accent.blue,
+                ))),
+                Border {
+                    color: Color::TRANSPARENT,
+                    width: 0.0,
+                    radius: 999.0.into(),
+                },
+                Some(Color::WHITE),
+            )
+        } else if is_selected {
+            (
+                Some(Background::Color(Color::from_rgba(
+                    accent.red,
+                    accent.green,
+                    accent.blue,
+                    0.22,
+                ))),
+                Border {
+                    color: Color::from_rgba(accent.red, accent.green, accent.blue, 0.55),
+                    width: 1.0,
+                    radius: 999.0.into(),
+                },
+                None,
+            )
+        } else {
+            (
+                None,
+                Border {
+                    color: Color::TRANSPARENT,
+                    width: 0.0,
+                    radius: 999.0.into(),
+                },
+                None,
+            )
+        };
+        container::Style {
+            text_color,
+            background: bg,
+            border,
+            shadow: Shadow::default(),
+            icon_color: None,
+            snap: true,
+        }
+    })
+}
+
+pub fn progress_track_class() -> theme::Container<'static> {
+    theme::Container::custom(|theme: &Theme| {
+        let bg = if theme.cosmic().is_dark {
+            Color::from_rgba(1.0, 1.0, 1.0, 0.12)
+        } else {
+            Color::from_rgba(0.08, 0.09, 0.12, 0.10)
+        };
+        container::Style {
+            text_color: None,
+            background: Some(Background::Color(bg)),
+            border: Border {
+                color: Color::TRANSPARENT,
+                width: 0.0,
+                radius: 999.0.into(),
+            },
+            shadow: Shadow::default(),
+            icon_color: None,
+            snap: true,
+        }
+    })
+}
+
+pub fn progress_fill_class(is_cpu: bool) -> theme::Container<'static> {
+    theme::Container::custom(move |_theme: &Theme| {
+        let color = if is_cpu {
+            Color::from_rgb(0.49, 0.83, 0.99)
+        } else {
+            Color::from_rgb(0.43, 0.91, 0.72)
+        };
+        container::Style {
+            text_color: None,
+            background: Some(Background::Color(color)),
+            border: Border {
+                color: Color::TRANSPARENT,
+                width: 0.0,
+                radius: 999.0.into(),
+            },
+            shadow: Shadow::default(),
+            icon_color: None,
+            snap: true,
+        }
+    })
+}
+
+pub fn stopwatch_chip_class() -> theme::Container<'static> {
+    theme::Container::custom(|_theme: &Theme| container::Style {
+        text_color: Some(Color::from_rgb(0.84, 0.78, 1.0)),
+        background: Some(Background::Color(Color::from_rgba(0.55, 0.36, 0.96, 0.22))),
+        border: Border {
+            color: Color::from_rgba(0.55, 0.36, 0.96, 0.36),
+            width: 0.75,
+            radius: 999.0.into(),
+        },
+        shadow: Shadow::default(),
+        icon_color: Some(Color::from_rgb(0.84, 0.78, 1.0)),
+        snap: true,
+    })
+}
+
+pub fn alarm_ring_chip_class() -> theme::Container<'static> {
+    theme::Container::custom(|_theme: &Theme| container::Style {
+        text_color: Some(Color::from_rgb(1.0, 0.80, 0.82)),
+        background: Some(Background::Color(Color::from_rgba(0.96, 0.25, 0.37, 0.24))),
+        border: Border {
+            color: Color::from_rgba(0.96, 0.25, 0.37, 0.42),
+            width: 0.75,
+            radius: 999.0.into(),
+        },
+        shadow: Shadow::default(),
+        icon_color: Some(Color::from_rgb(1.0, 0.80, 0.82)),
+        snap: true,
+    })
+}
