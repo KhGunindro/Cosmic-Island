@@ -2,6 +2,26 @@
 
 A native Rust `libcosmic` top-panel applet for **Pop!_OS COSMIC** modeled after an iPhone Dynamic Island.
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:1a30ab69abf2e5c035eb65696f5eb59aa42f4e6784e657536cc2ae7291b02230 -->
+
+## Screenshots
+
+### Desktop
+
+![COSMIC Dynamic Island on the desktop](assets/screenshots/desktop.png)
+
+### Control popup
+
+![Calendar, system monitor, media controls, timer, and notes](assets/screenshots/control-popup.png)
+
+### Panel indicator
+
+![Panel indicator showing media playback and the clock](assets/screenshots/panel-indicator.png)
+
+<!-- /coderabbit-ai-generated:v1 -->
+
 ## Features (v1.1.0)
 
 - **Idle 24-Hour Panel Pill**: Displays only Day, Date, and 24-hour Time (`Sun, Nov 29  14:26`) at rest, sleeping until the next exact minute boundary.
