@@ -15,7 +15,7 @@ use cosmic::iced::window::Id;
 use cosmic::iced::{Alignment, ContentFit, Length, Limits, Subscription};
 use cosmic::surface::action::{app_popup, destroy_popup};
 use cosmic::surface::surface_task;
-use cosmic::widget::{button, column, container, icon, image, row, space, text, text_input, Space};
+use cosmic::widget::{button, column, container, icon, image, row, scrollable, space, text, text_input, Space};
 use cosmic::{Application, Element};
 use std::time::Duration;
 
@@ -128,8 +128,9 @@ impl Application for IslandApplet {
                 move |mut output: mpsc::Sender<Message>| async move {
                     loop {
                         let now = Local::now();
-                        let wait_secs = (60 - now.second()).max(1) as u64;
-                        tokio::time::sleep(Duration::from_secs(wait_secs)).await;
+                        let wait = Duration::from_secs((60 - now.second()) as u64)
+                            - Duration::from_nanos(now.nanosecond() as u64);
+                        tokio::time::sleep(wait).await;
                         if output.send(Message::ClockTick).await.is_err() {
                             break;
                         }
@@ -209,10 +210,11 @@ impl Application for IslandApplet {
             Message::ClockTick => {
                 self.now = Local::now();
                 self.calendar.sync_today(self.now.date_naive());
-                if let Some(fired) = self.alarms.check_trigger(self.now.hour(), self.now.minute()) {
-                    let summary = format!("Alarm · {}", fired.formatted_time());
-                    let body = fired.label;
-                    return Task::perform(
+                let fired = self.alarms.check_trigger(self.now.date_naive(), self.now.time());
+                return Task::batch(fired.into_iter().map(|alarm| {
+                    let summary = format!("Alarm · {}", alarm.formatted_time());
+                    let body = alarm.label;
+                    Task::perform(
                         async move {
                             let _ = tokio::process::Command::new("notify-send")
                                 .args(["-a", "COSMIC Dynamic Island", &summary, &body])
@@ -220,8 +222,8 @@ impl Application for IslandApplet {
                                 .await;
                         },
                         |_| cosmic::Action::App(Message::Noop),
-                    );
-                }
+                    )
+                }));
             }
             Message::SysStatsUpdated(stats) => {
                 self.sys_stats = stats;
@@ -507,7 +509,7 @@ impl Application for IslandApplet {
 
         self.core
             .applet
-            .popup_container(body)
+            .popup_container(scrollable(body).height(Length::Shrink))
             .limits(
                 Limits::NONE
                     .min_width(680.0)
@@ -910,13 +912,16 @@ impl IslandApplet {
                 );
 
                 let mut alarm_rows: Vec<Element<'_, Message>> = Vec::new();
-                for alarm in self.alarms.items().iter().take(3) {
+                for alarm in self.alarms.items() {
                     alarm_rows.push(self.view_alarm_row(alarm));
                 }
                 if alarm_rows.is_empty() {
                     alarm_rows.push(text("No alarms set.").size(12).into());
                 }
-                sections.push(column::with_children(alarm_rows).spacing(4).into());
+                sections.push(container(scrollable(column::with_children(alarm_rows).spacing(4))
+                    .height(Length::Shrink))
+                    .max_height(132.0)
+                    .into());
             }
         }
 
@@ -964,7 +969,7 @@ impl IslandApplet {
         .align_y(Alignment::Center);
 
         let mut list_items: Vec<Element<'_, Message>> = Vec::new();
-        for note in self.notes.items().iter().take(5) {
+        for note in self.notes.items() {
             list_items.push(self.view_note_row(note));
         }
 
@@ -975,7 +980,9 @@ impl IslandApplet {
         column![
             text("Quick Notes & Reminders").size(13),
             input_row,
-            column::with_children(list_items).spacing(6),
+            container(scrollable(column::with_children(list_items).spacing(6))
+                .height(Length::Shrink))
+                .max_height(180.0),
         ]
         .spacing(8)
         .width(Length::Fill)
