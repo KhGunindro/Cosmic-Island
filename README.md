@@ -12,7 +12,15 @@ A native Rust `libcosmic` top-panel applet for **Pop!_OS COSMIC** modeled after 
 
 <!-- coderabbit-ai-generated-section:v1:1a30ab69abf2e5c035eb65696f5eb59aa42f4e6784e657536cc2ae7291b02230 -->
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:1f0bdbe4443f22dc550fb82e439cf070c8dbd65c9a4060dec801cda5c75ef1da -->
+
+![Cosmic Island logo](assets/logo.webp)
+
 ## Screenshots
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 ### Desktop
 
@@ -63,6 +71,8 @@ install -Dm755 target/release/cosmic-applet-island ~/.local/bin/cosmic-applet-is
 sudo install -Dm755 target/release/cosmic-applet-island /usr/local/bin/cosmic-applet-island
 install -Dm644 data/com.system76.CosmicAppletIsland.desktop \
   ~/.local/share/applications/com.system76.CosmicAppletIsland.desktop
+install -Dm644 assets/icons/hicolor/512x512/apps/com.system76.CosmicAppletIsland.png \
+  ~/.local/share/icons/hicolor/512x512/apps/com.system76.CosmicAppletIsland.png
 update-desktop-database ~/.local/share/applications
 pkill -x cosmic-applet-island || true
 pkill -x cosmic-panel || systemctl --user restart cosmic-panel.service
