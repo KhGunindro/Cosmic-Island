@@ -5,8 +5,8 @@ A native Rust `libcosmic` top-panel applet for **Pop!_OS COSMIC** modeled after 
 <!-- coderabbit-ai-generated:v1 -->
 [!WARNING]
 > **Unmaintained proof of concept.** Not a System76 project, the COSMIC
-> developers will not support it, and neither will I. No issues, no fixes, no
-> guarantees. Feel free to **Fork it, refactor it, update it.**
+> developers will not support it.
+> Feel free to **Fork it, refactor it, update it.**
 >
 > **Written with Gemini 4 Neon rHigh.** This code was AI-generated step by step and tested by myself.
 
