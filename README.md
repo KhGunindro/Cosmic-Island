@@ -3,6 +3,12 @@
 A native Rust `libcosmic` top-panel applet for **Pop!_OS COSMIC** modeled after an iPhone Dynamic Island.
 
 <!-- coderabbit-ai-generated:v1 -->
+[!WARNING]
+> **Unmaintained proof of concept.** Not a System76 project, the COSMIC
+> developers will not support it, and neither will I. No issues, no fixes, no
+> guarantees. Feel free to **Fork it, refactor it, update it.**
+>
+> **Written with Gemini 4 Neon rHigh.** This code was AI-generated step by step and tested by myself.>
 
 <!-- coderabbit-ai-generated-section:v1:1a30ab69abf2e5c035eb65696f5eb59aa42f4e6784e657536cc2ae7291b02230 -->
 
