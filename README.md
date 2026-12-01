@@ -88,3 +88,32 @@ Then open **COSMIC Settings -> Desktop -> Panel -> Configure Panel Applets -> Ce
 ## License
 
 MIT — see [LICENSE](./LICENSE).
+
+## Uninstall / Delete Cosmic Island
+
+First remove the applet from the panel in **COSMIC Settings -> Desktop -> Panel -> Configure Panel Applets**, then run:
+
+```bash
+# Stop the applet if it is running
+pkill -x cosmic-applet-island || true
+
+# Remove the binary (both install locations used above)
+rm -f ~/.local/bin/cosmic-applet-island
+sudo rm -f /usr/local/bin/cosmic-applet-island
+
+# Remove the desktop entry and icon
+rm -f ~/.local/share/applications/com.system76.CosmicAppletIsland.desktop
+rm -rf ~/.local/share/cosmic/com.system76.CosmicAppletIsland
+rm -f ~/.local/share/icons/hicolor/512x512/apps/com.system76.CosmicAppletIsland.png
+update-desktop-database ~/.local/share/applications
+
+# Restart the panel so the applet disappears completely
+pkill -x cosmic-panel || systemctl --user restart cosmic-panel.service
+```
+
+Optional — also delete its saved settings, notes and alarms:
+
+```bash
+rm -rf ~/.config/cosmic/com.system76.CosmicAppletIsland
+rm -rf ~/.local/share/cosmic-applet-island
+```
