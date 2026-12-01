@@ -36,7 +36,12 @@ A native Rust `libcosmic` top-panel applet for **Pop!_OS COSMIC** modeled after 
 
 <!-- /coderabbit-ai-generated:v1 -->
 
-## Features (v1.1.0)
+## Features (v1.1.2)
+
+- **In-Popup Preferences & `cosmic-config` Persistence**:
+  - Dedicated Settings gear icon (`preferences-system-symbolic`) in the popup header
+  - Follow COSMIC System Theme or customize Accent, Background/Pill, Text/Foreground, and Frosted Glass Opacity live with curated presets, validated hex inputs, and Reset to Defaults
+  - Toggle individual Panel Pill Indicators and Popup Modules on or off with automatic background subscription gating and no empty-state trap
 
 - **Idle 24-Hour Panel Pill**: Displays only Day, Date, and 24-hour Time (`Sun, Nov 29  14:26`) at rest, sleeping until the next exact minute boundary.
 - **Dynamic Side Indicators**: Compact tinted pills appear automatically when active for:
@@ -45,7 +50,7 @@ A native Rust `libcosmic` top-panel applet for **Pop!_OS COSMIC** modeled after 
   - Battery charging percentage via UPower D-Bus
   - Wi-Fi Hotspot (AP mode) indicator via NetworkManager D-Bus
 - **Frosted Glass Control Popup**:
-  - Full interactive monthly Calendar with today highlight
+  - Full interactive monthly Calendar with today highlight & quick Hotspot toggle
   - Popup-gated System Monitor with **CPU & RAM progress bars** and live RX/TX throughput
   - MPRIS2 Media Player with live cover art and Previous / Play-Pause / Next controls
   - Tabbed **Clock Suite**: Countdown Timer, 100ms Lap Stopwatch, and persistent 24-hour Alarms (`alarms.json` + `notify-send`)
