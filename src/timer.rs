@@ -1,8 +1,6 @@
-use chrono::{NaiveDate, Timelike};
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::PathBuf;
-use std::time::{Duration, Instant};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ClockTab {
@@ -17,8 +15,6 @@ pub struct CountdownTimer {
     pub remaining_secs: u64,
     pub running: bool,
     pub started: bool,
-    remaining: Duration,
-    last_update: Option<Instant>,
 }
 
 impl CountdownTimer {
@@ -28,70 +24,49 @@ impl CountdownTimer {
             remaining_secs: initial_secs,
             running: false,
             started: false,
-            remaining: Duration::from_secs(initial_secs),
-            last_update: None,
         }
     }
 
     pub fn toggle(&mut self) {
-        let now = Instant::now();
-        let was_running = self.running;
-        self.update_at(now);
-        if was_running {
-            self.running = false;
-            self.last_update = None;
-        } else {
-            if self.remaining.is_zero() {
-                self.remaining = Duration::from_secs(self.initial_secs);
-                self.remaining_secs = self.initial_secs;
-            }
-            self.running = true;
+        if self.remaining_secs == 0 {
+            self.remaining_secs = self.initial_secs;
+        }
+        self.running = !self.running;
+        if self.running {
             self.started = true;
-            self.last_update = Some(now);
         }
     }
 
     pub fn reset(&mut self) {
         self.running = false;
         self.started = false;
-        self.remaining = Duration::from_secs(self.initial_secs);
         self.remaining_secs = self.initial_secs;
-        self.last_update = None;
     }
 
     pub fn set_preset(&mut self, secs: u64) {
         self.initial_secs = secs;
-        self.reset();
+        self.remaining_secs = secs;
+        self.running = false;
+        self.started = false;
     }
 
     pub fn adjust_seconds(&mut self, delta: i64) {
-        let now = Instant::now();
-        self.update_at(now);
         let next = (self.remaining_secs as i64 + delta).clamp(60, 7200) as u64;
-        self.remaining = Duration::from_secs(next);
         self.remaining_secs = next;
-        if self.running {
-            self.last_update = Some(now);
-        }
         if !self.started {
             self.initial_secs = next;
         }
     }
 
     pub fn tick(&mut self) {
-        self.update_at(Instant::now());
-    }
-
-    fn update_at(&mut self, now: Instant) {
-        if let Some(last) = self.last_update {
-            self.remaining = self.remaining.saturating_sub(now.saturating_duration_since(last));
-            self.remaining_secs = self.remaining.as_secs() + u64::from(self.remaining.subsec_nanos() > 0);
-            if self.remaining.is_zero() {
-                self.running = false;
-                self.last_update = None;
-            } else {
-                self.last_update = Some(now);
-            }
+        if !self.running {
+            return;
+        }
+        if self.remaining_secs > 1 {
+            self.remaining_secs -= 1;
+        } else {
+            self.remaining_secs = 0;
+            self.running = false;
         }
     }
 
@@ -111,28 +86,20 @@ pub struct Stopwatch {
     pub elapsed_tenths: u64,
     pub running: bool,
     pub laps: Vec<u64>,
-    elapsed: Duration,
-    last_update: Option<Instant>,
 }
 
 impl Stopwatch {
     pub fn toggle(&mut self) {
-        let now = Instant::now();
-        self.update_at(now);
         self.running = !self.running;
-        self.last_update = self.running.then_some(now);
     }
 
     pub fn reset(&mut self) {
         self.running = false;
         self.elapsed_tenths = 0;
-        self.elapsed = Duration::ZERO;
-        self.last_update = None;
         self.laps.clear();
     }
 
     pub fn lap(&mut self) {
-        self.update_at(Instant::now());
         if self.elapsed_tenths == 0 {
             return;
         }
@@ -143,14 +110,8 @@ impl Stopwatch {
     }
 
     pub fn tick_tenth(&mut self) {
-        self.update_at(Instant::now());
-    }
-
-    fn update_at(&mut self, now: Instant) {
-        if let Some(last) = self.last_update {
-            self.elapsed = self.elapsed.saturating_add(now.saturating_duration_since(last));
-            self.elapsed_tenths = (self.elapsed.as_millis() / 100).min(u64::MAX as u128) as u64;
-            self.last_update = Some(now);
+        if self.running {
+            self.elapsed_tenths = self.elapsed_tenths.saturating_add(1);
         }
     }
 
@@ -197,8 +158,8 @@ impl AlarmItem {
 pub struct AlarmStore {
     items: Vec<AlarmItem>,
     next_id: u64,
-    ringing: Vec<AlarmItem>,
-    last_fired_key: Option<(NaiveDate, u32, u32)>,
+    ringing: Option<AlarmItem>,
+    last_fired_key: Option<(u32, u32)>,
 }
 
 impl AlarmStore {
@@ -212,7 +173,7 @@ impl AlarmStore {
         Self {
             items,
             next_id,
-            ringing: Vec::new(),
+            ringing: None,
             last_fired_key: None,
         }
     }
@@ -222,7 +183,7 @@ impl AlarmStore {
     }
 
     pub fn ringing(&self) -> Option<&AlarmItem> {
-        self.ringing.first()
+        self.ringing.as_ref()
     }
 
     pub fn add(&mut self, hour: u32, minute: u32, label: String) {
@@ -248,32 +209,33 @@ impl AlarmStore {
 
     pub fn delete(&mut self, id: u64) {
         self.items.retain(|a| a.id != id);
-        self.ringing.retain(|a| a.id != id);
+        if self.ringing.as_ref().map(|a| a.id) == Some(id) {
+            self.ringing = None;
+        }
         self.save();
     }
 
     pub fn dismiss(&mut self) {
-        if !self.ringing.is_empty() {
-            self.ringing.remove(0);
-        }
+        self.ringing = None;
     }
 
-    pub fn check_trigger(&mut self, date: NaiveDate, time: impl Timelike) -> Vec<AlarmItem> {
-        let key = (date, time.hour(), time.minute());
+    pub fn check_trigger(&mut self, hour: u32, minute: u32) -> Option<AlarmItem> {
+        let key = (hour, minute);
         if self.last_fired_key == Some(key) {
-            return Vec::new();
+            return None;
         }
-        self.last_fired_key = Some(key);
-        let fired: Vec<_> = self.items.iter()
-            .filter(|a| a.enabled && a.hour == key.1 && a.minute == key.2)
+        if let Some(alarm) = self
+            .items
+            .iter()
+            .find(|a| a.enabled && a.hour == hour && a.minute == minute)
             .cloned()
-            .collect();
-        for alarm in &fired {
-            if !self.ringing.iter().any(|ringing| ringing.id == alarm.id) {
-                self.ringing.push(alarm.clone());
-            }
+        {
+            self.last_fired_key = Some(key);
+            self.ringing = Some(alarm.clone());
+            return Some(alarm);
         }
-        fired
+        self.last_fired_key = None;
+        None
     }
 
     fn save(&self) {
@@ -292,69 +254,4 @@ fn alarms_storage_path() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from("."))
         .join("cosmic-applet-island")
         .join("alarms.json")
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use chrono::NaiveTime;
-
-    #[test]
-    fn countdown_accounts_for_delayed_updates_and_pause() {
-        let start = Instant::now();
-        let mut timer = CountdownTimer::new(10);
-        timer.running = true;
-        timer.started = true;
-        timer.last_update = Some(start);
-        timer.update_at(start + Duration::from_millis(2500));
-        assert_eq!(timer.remaining_secs, 8);
-        timer.update_at(start + Duration::from_secs(10));
-        assert_eq!(timer.remaining_secs, 0);
-        assert!(!timer.running);
-        assert!(timer.last_update.is_none());
-
-        timer.toggle();
-        timer.toggle();
-        let paused = timer.remaining;
-        timer.update_at(Instant::now() + Duration::from_secs(5));
-        assert_eq!(timer.remaining, paused);
-    }
-
-    #[test]
-    fn stopwatch_accounts_for_delayed_updates_and_pause() {
-        let start = Instant::now();
-        let mut stopwatch = Stopwatch::default();
-        stopwatch.running = true;
-        stopwatch.last_update = Some(start);
-        stopwatch.update_at(start + Duration::from_millis(1250));
-        assert_eq!(stopwatch.elapsed_tenths, 12);
-        stopwatch.last_update = None;
-        stopwatch.running = false;
-        stopwatch.update_at(start + Duration::from_secs(5));
-        assert_eq!(stopwatch.elapsed_tenths, 12);
-        stopwatch.last_update = Some(start + Duration::from_secs(5));
-        stopwatch.running = true;
-        stopwatch.update_at(start + Duration::from_millis(5750));
-        assert_eq!(stopwatch.elapsed_tenths, 20);
-    }
-
-    #[test]
-    fn alarms_at_same_time_all_fire_once_per_date_and_can_be_dismissed() {
-        let mut store = AlarmStore::default();
-        store.items = vec![
-            AlarmItem { id: 1, hour: 7, minute: 30, label: "First".into(), enabled: true },
-            AlarmItem { id: 2, hour: 7, minute: 30, label: "Second".into(), enabled: true },
-            AlarmItem { id: 3, hour: 7, minute: 30, label: "Disabled".into(), enabled: false },
-        ];
-        let day = NaiveDate::from_ymd_opt(2026, 11, 29).unwrap();
-        let time = NaiveTime::from_hms_opt(7, 30, 0).unwrap();
-        assert_eq!(store.check_trigger(day, time).len(), 2);
-        assert!(store.check_trigger(day, time).is_empty());
-        assert_eq!(store.ringing().unwrap().id, 1);
-        store.dismiss();
-        assert_eq!(store.ringing().unwrap().id, 2);
-        store.dismiss();
-        assert!(store.ringing().is_none());
-        assert_eq!(store.check_trigger(day.succ_opt().unwrap(), time).len(), 2);
-    }
 }

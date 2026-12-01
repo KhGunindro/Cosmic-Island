@@ -1,13 +1,16 @@
 use crate::calendar::{self, CalendarState};
+use crate::config::{normalize_hex, IslandConfig};
 use crate::dbus_mpris::{self, MediaCommand, MediaState};
 use crate::dbus_network::{self, NetworkState};
 use crate::dbus_power::{self, PowerState};
 use crate::notes::{NoteStore, QuickNote};
+use crate::settings_view;
 use crate::style;
 use crate::sysmon::{self, SystemStats};
 use crate::timer::{AlarmItem, AlarmStore, ClockTab, CountdownTimer, Stopwatch};
 use chrono::{DateTime, Local, Timelike};
 use cosmic::app::{Core, Task};
+use cosmic::cosmic_config;
 use cosmic::iced::alignment::{Horizontal, Vertical};
 use cosmic::iced::futures::channel::mpsc;
 use cosmic::iced::futures::SinkExt;
@@ -15,7 +18,7 @@ use cosmic::iced::window::Id;
 use cosmic::iced::{Alignment, ContentFit, Length, Limits, Subscription};
 use cosmic::surface::action::{app_popup, destroy_popup};
 use cosmic::surface::surface_task;
-use cosmic::widget::{button, column, container, icon, image, row, scrollable, space, text, text_input, Space};
+use cosmic::widget::{button, column, container, icon, image, row, space, text, text_input, Space};
 use cosmic::{Application, Element};
 use std::time::Duration;
 
@@ -24,6 +27,12 @@ pub const APP_ID: &str = "com.system76.CosmicAppletIsland";
 pub struct IslandApplet {
     core: Core,
     popup: Option<Id>,
+    config_handler: Option<cosmic_config::Config>,
+    config: IslandConfig,
+    show_settings: bool,
+    accent_draft: String,
+    background_draft: String,
+    text_draft: String,
     now: DateTime<Local>,
     calendar: CalendarState,
     sys_stats: SystemStats,
@@ -45,6 +54,24 @@ pub struct IslandApplet {
 pub enum Message {
     TogglePopup,
     PopupClosed(Id),
+    ToggleSettings,
+    ConfigUseCustomColors(bool),
+    ConfigApplyPreset(usize),
+    ConfigAccentInput(String),
+    ConfigBackgroundInput(String),
+    ConfigTextInput(String),
+    ConfigOpacityChanged(u32),
+    ConfigResetDefaults,
+    ConfigTogglePillClock(bool),
+    ConfigTogglePillMedia(bool),
+    ConfigTogglePillTimer(bool),
+    ConfigTogglePillBattery(bool),
+    ConfigToggleModCalendar(bool),
+    ConfigToggleModMedia(bool),
+    ConfigToggleModClockTools(bool),
+    ConfigToggleModNotes(bool),
+    ConfigToggleModSysmon(bool),
+    ToggleHotspot,
     ClockTick,
     SysStatsUpdated(SystemStats),
     MediaUpdated(MediaState),
@@ -95,9 +122,19 @@ impl Application for IslandApplet {
 
     fn init(core: Core, _flags: Self::Flags) -> (Self, Task<Self::Message>) {
         let now = Local::now();
+        let (config_handler, config) = IslandConfig::load(APP_ID);
+        let accent_draft = config.accent_hex.clone();
+        let background_draft = config.background_hex.clone();
+        let text_draft = config.text_hex.clone();
         let app = Self {
             core,
             popup: None,
+            config_handler,
+            config,
+            show_settings: false,
+            accent_draft,
+            background_draft,
+            text_draft,
             now,
             calendar: CalendarState::from_date(now.date_naive()),
             sys_stats: SystemStats::default(),
@@ -122,50 +159,59 @@ impl Application for IslandApplet {
     }
 
     fn subscription(&self) -> Subscription<Self::Message> {
-        let clock_sub = Subscription::run(|| {
-            cosmic::iced::stream::channel(
-                8,
-                move |mut output: mpsc::Sender<Message>| async move {
-                    loop {
-                        let now = Local::now();
-                        let wait = Duration::from_secs((60 - now.second()) as u64)
-                            - Duration::from_nanos(now.nanosecond() as u64);
-                        tokio::time::sleep(wait).await;
-                        if output.send(Message::ClockTick).await.is_err() {
-                            break;
+        let mut subs: Vec<Subscription<Self::Message>> = Vec::new();
+
+        if self.config.clock_enabled() {
+            let clock_sub = Subscription::run(|| {
+                cosmic::iced::stream::channel(
+                    8,
+                    move |mut output: mpsc::Sender<Message>| async move {
+                        loop {
+                            let now = Local::now();
+                            let wait_secs = (60 - now.second()).max(1) as u64;
+                            tokio::time::sleep(Duration::from_secs(wait_secs)).await;
+                            if output.send(Message::ClockTick).await.is_err() {
+                                break;
+                            }
                         }
-                    }
-                },
-            )
-        });
+                    },
+                )
+            });
+            subs.push(clock_sub);
+        }
 
-        let mut subs = vec![
-            clock_sub,
-            dbus_mpris::subscription().map(Message::MediaUpdated),
-            dbus_power::subscription().map(Message::PowerUpdated),
-            dbus_network::subscription().map(Message::NetworkUpdated),
-        ];
+        if self.config.media_enabled() {
+            subs.push(dbus_mpris::subscription().map(Message::MediaUpdated));
+        }
 
-        if self.timer.running {
+        if self.config.power_enabled() {
+            subs.push(dbus_power::subscription().map(Message::PowerUpdated));
+        }
+
+        if self.config.network_enabled() {
+            subs.push(dbus_network::subscription().map(Message::NetworkUpdated));
+        }
+
+        if self.timer.running && self.config.timer_tools_enabled() {
             subs.push(
                 cosmic::iced::time::every(Duration::from_secs(1)).map(|_| Message::TimerTick),
             );
         }
 
-        if self.stopwatch.running {
+        if self.stopwatch.running && self.config.timer_tools_enabled() {
             subs.push(
                 cosmic::iced::time::every(Duration::from_millis(100))
                     .map(|_| Message::StopwatchTick),
             );
         }
 
-        if self.media.is_playing() {
+        if self.config.media_enabled() && self.media.is_playing() {
             subs.push(
                 cosmic::iced::time::every(Duration::from_millis(50)).map(|_| Message::EqTick),
             );
         }
 
-        if self.popup.is_some() {
+        if self.popup.is_some() && !self.show_settings && self.config.show_mod_sysmon {
             subs.push(sysmon::subscription().map(Message::SysStatsUpdated));
         }
 
@@ -177,6 +223,7 @@ impl Application for IslandApplet {
             Message::TogglePopup => {
                 tracing::info!(open = self.popup.is_some(), "toggle popup");
                 if let Some(id) = self.popup.take() {
+                    self.show_settings = false;
                     return surface_task(destroy_popup(id));
                 }
                 return surface_task(app_popup::<Self>(
@@ -205,16 +252,111 @@ impl Application for IslandApplet {
                 tracing::info!(?id, "popup closed");
                 if self.popup == Some(id) {
                     self.popup = None;
+                    self.show_settings = false;
                 }
+            }
+            Message::ToggleSettings => {
+                self.show_settings = !self.show_settings;
+            }
+            Message::ConfigUseCustomColors(enabled) => {
+                self.config.use_custom_colors = enabled;
+                self.config.save(&self.config_handler);
+            }
+            Message::ConfigApplyPreset(index) => {
+                self.config.apply_preset(index);
+                self.accent_draft = self.config.accent_hex.clone();
+                self.background_draft = self.config.background_hex.clone();
+                self.text_draft = self.config.text_hex.clone();
+                self.config.save(&self.config_handler);
+            }
+            Message::ConfigAccentInput(val) => {
+                self.accent_draft = val.clone();
+                if let Some(hex) = normalize_hex(&val) {
+                    self.config.use_custom_colors = true;
+                    self.config.accent_hex = hex;
+                    self.config.save(&self.config_handler);
+                }
+            }
+            Message::ConfigBackgroundInput(val) => {
+                self.background_draft = val.clone();
+                if let Some(hex) = normalize_hex(&val) {
+                    self.config.use_custom_colors = true;
+                    self.config.background_hex = hex;
+                    self.config.save(&self.config_handler);
+                }
+            }
+            Message::ConfigTextInput(val) => {
+                self.text_draft = val.clone();
+                if let Some(hex) = normalize_hex(&val) {
+                    self.config.use_custom_colors = true;
+                    self.config.text_hex = hex;
+                    self.config.save(&self.config_handler);
+                }
+            }
+            Message::ConfigOpacityChanged(pct) => {
+                self.config.use_custom_colors = true;
+                self.config.bg_opacity = (pct.clamp(35, 98) as f32) / 100.0;
+                self.config.save(&self.config_handler);
+            }
+            Message::ConfigResetDefaults => {
+                self.config = IslandConfig::default();
+                self.accent_draft = self.config.accent_hex.clone();
+                self.background_draft = self.config.background_hex.clone();
+                self.text_draft = self.config.text_hex.clone();
+                self.config.save(&self.config_handler);
+            }
+            Message::ConfigTogglePillClock(val) => {
+                self.config.show_pill_clock = val;
+                self.config.save(&self.config_handler);
+            }
+            Message::ConfigTogglePillMedia(val) => {
+                self.config.show_pill_media = val;
+                self.config.save(&self.config_handler);
+            }
+            Message::ConfigTogglePillTimer(val) => {
+                self.config.show_pill_timer = val;
+                self.config.save(&self.config_handler);
+            }
+            Message::ConfigTogglePillBattery(val) => {
+                self.config.show_pill_battery = val;
+                self.config.save(&self.config_handler);
+            }
+            Message::ConfigToggleModCalendar(val) => {
+                self.config.show_mod_calendar = val;
+                self.config.save(&self.config_handler);
+            }
+            Message::ConfigToggleModMedia(val) => {
+                self.config.show_mod_media = val;
+                self.config.save(&self.config_handler);
+            }
+            Message::ConfigToggleModClockTools(val) => {
+                self.config.show_mod_clock_tools = val;
+                self.config.save(&self.config_handler);
+            }
+            Message::ConfigToggleModNotes(val) => {
+                self.config.show_mod_notes = val;
+                self.config.save(&self.config_handler);
+            }
+            Message::ConfigToggleModSysmon(val) => {
+                self.config.show_mod_sysmon = val;
+                self.config.save(&self.config_handler);
+            }
+            Message::ToggleHotspot => {
+                let active = self.network.hotspot_active;
+                return Task::perform(
+                    async move {
+                        dbus_network::toggle_hotspot(active).await;
+                    },
+                    |_| cosmic::Action::App(Message::Noop),
+                );
             }
             Message::ClockTick => {
                 self.now = Local::now();
                 self.calendar.sync_today(self.now.date_naive());
-                let fired = self.alarms.check_trigger(self.now.date_naive(), self.now.time());
-                return Task::batch(fired.into_iter().map(|alarm| {
-                    let summary = format!("Alarm · {}", alarm.formatted_time());
-                    let body = alarm.label;
-                    Task::perform(
+                if let Some(fired) = self.alarms.check_trigger(self.now.hour(), self.now.minute()) {
+                    let summary = format!("Alarm · {}", fired.formatted_time());
+                    let body = fired.label;
+                    return Task::perform(
                         async move {
                             let _ = tokio::process::Command::new("notify-send")
                                 .args(["-a", "COSMIC Dynamic Island", &summary, &body])
@@ -222,8 +364,8 @@ impl Application for IslandApplet {
                                 .await;
                         },
                         |_| cosmic::Action::App(Message::Noop),
-                    )
-                }));
+                    );
+                }
             }
             Message::SysStatsUpdated(stats) => {
                 self.sys_stats = stats;
@@ -334,9 +476,10 @@ impl Application for IslandApplet {
     }
 
     fn view(&self) -> Element<'_, Self::Message> {
+        let palette = self.config.palette();
         let mut pill_items: Vec<Element<'_, Self::Message>> = Vec::new();
 
-        if self.media.is_playing() {
+        if self.config.show_pill_media && self.media.is_playing() {
             let short_title = truncate_label(&self.media.title, 16);
             let mut media_row: Vec<Element<'_, Self::Message>> = Vec::new();
             if let Some(ref handle) = self.media.art_handle {
@@ -357,60 +500,60 @@ impl Application for IslandApplet {
                     .align_y(Alignment::Center),
             )
             .padding([2, 8])
-            .class(style::indicator_chip_class());
+            .class(style::indicator_chip_class(palette));
             pill_items.push(media_chip.into());
         }
 
-        if let Some(alarm) = self.alarms.ringing() {
-            let alarm_chip = container(
-                row![
-                    icon::from_name("alarm-symbolic").size(13),
-                    text(format!("{}!", alarm.formatted_time())).size(12)
-                ]
-                .spacing(4)
-                .align_y(Alignment::Center),
-            )
-            .padding([2, 8])
-            .class(style::alarm_ring_chip_class());
-            pill_items.push(alarm_chip.into());
+        if self.config.show_pill_timer {
+            if let Some(alarm) = self.alarms.ringing() {
+                let alarm_chip = container(
+                    row![
+                        icon::from_name("alarm-symbolic").size(13),
+                        text(format!("{}!", alarm.formatted_time())).size(12)
+                    ]
+                    .spacing(4)
+                    .align_y(Alignment::Center),
+                )
+                .padding([2, 8])
+                .class(style::alarm_ring_chip_class());
+                pill_items.push(alarm_chip.into());
+            }
+
+            if self.timer.is_active_indicator() {
+                let timer_chip = container(
+                    row![
+                        icon::from_name("alarm-symbolic").size(13),
+                        text(self.timer.formatted_remaining()).size(12)
+                    ]
+                    .spacing(4)
+                    .align_y(Alignment::Center),
+                )
+                .padding([2, 8])
+                .class(style::timer_chip_class());
+                pill_items.push(timer_chip.into());
+            }
+
+            if self.stopwatch.is_active_indicator() {
+                let sw_chip = container(
+                    row![
+                        icon::from_name("preferences-system-time-symbolic").size(13),
+                        text(self.stopwatch.formatted_short()).size(12)
+                    ]
+                    .spacing(4)
+                    .align_y(Alignment::Center),
+                )
+                .padding([2, 8])
+                .class(style::stopwatch_chip_class());
+                pill_items.push(sw_chip.into());
+            }
         }
 
-        if self.timer.is_active_indicator() {
-            let timer_chip = container(
-                row![
-                    icon::from_name("alarm-symbolic").size(13),
-                    text(self.timer.formatted_remaining()).size(12)
-                ]
-                .spacing(4)
-                .align_y(Alignment::Center),
-            )
-            .padding([2, 8])
-            .class(style::timer_chip_class());
-            pill_items.push(timer_chip.into());
+        if self.config.show_pill_clock {
+            let formatted_clock = self.now.format("%a, %b %-d  %H:%M").to_string();
+            pill_items.push(text(formatted_clock).size(13).into());
         }
 
-        if self.stopwatch.is_active_indicator() {
-            let sw_chip = container(
-                row![
-                    icon::from_name("preferences-system-time-symbolic").size(13),
-                    text(self.stopwatch.formatted_short()).size(12)
-                ]
-                .spacing(4)
-                .align_y(Alignment::Center),
-            )
-            .padding([2, 8])
-            .class(style::stopwatch_chip_class());
-            pill_items.push(sw_chip.into());
-        }
-
-        let formatted_clock = self.now.format("%a, %b %-d  %H:%M").to_string();
-        pill_items.push(
-            text(formatted_clock)
-                .size(13)
-                .into(),
-        );
-
-        if self.power.charging {
+        if self.config.show_pill_battery && self.power.charging {
             let charge_chip = container(
                 row![
                     icon::from_name("battery-full-charging-symbolic").size(13),
@@ -424,7 +567,7 @@ impl Application for IslandApplet {
             pill_items.push(charge_chip.into());
         }
 
-        if self.network.hotspot_active {
+        if self.config.show_mod_calendar && self.network.hotspot_active {
             let hotspot_chip = container(
                 row![
                     icon::from_name("network-wireless-hotspot-symbolic").size(13),
@@ -438,13 +581,17 @@ impl Application for IslandApplet {
             pill_items.push(hotspot_chip.into());
         }
 
+        if pill_items.is_empty() {
+            pill_items.push(icon::from_name("preferences-system-symbolic").size(14).into());
+        }
+
         let pill_body = container(
             row::with_children(pill_items)
                 .spacing(8)
                 .align_y(Alignment::Center),
         )
         .padding([4, 14])
-        .class(style::idle_pill_class(self.popup.is_some()));
+        .class(style::idle_pill_class(self.popup.is_some(), palette));
 
         let trigger = button::custom(pill_body)
             .padding(0)
@@ -455,61 +602,151 @@ impl Application for IslandApplet {
     }
 
     fn view_window(&self, _id: Id) -> Element<'_, Self::Message> {
-        let header = row![
-            column![
-                text(self.now.format("%A, %B %-d").to_string()).size(18),
-                text(self.now.format("%H:%M").to_string()).size(13),
-            ]
-            .spacing(2),
-            space::horizontal(),
-            self.view_system_badges(),
-        ]
-        .align_y(Alignment::Center)
-        .width(Length::Fill);
+        let palette = self.config.palette();
 
-        let left_column = column![
-            container(calendar::view_calendar(&self.calendar))
-                .padding(14)
-                .width(Length::Fill)
-                .class(style::glass_card_class()),
-            container(self.view_sysmon())
-                .padding(14)
-                .width(Length::Fill)
-                .class(style::glass_card_class()),
-        ]
-        .spacing(12)
-        .width(Length::FillPortion(10));
+        let inner: Element<'_, Self::Message> = if self.show_settings {
+            settings_view::view_settings(
+                &self.config,
+                palette,
+                &self.accent_draft,
+                &self.background_draft,
+                &self.text_draft,
+            )
+        } else {
+            let settings_btn = button::custom(
+                container(icon::from_name("preferences-system-symbolic").size(16))
+                    .width(Length::Fixed(32.0))
+                    .height(Length::Fixed(32.0))
+                    .align_x(Horizontal::Center)
+                    .align_y(Vertical::Center)
+                    .class(style::transport_button_circle_class(palette)),
+            )
+            .padding(0)
+            .class(cosmic::theme::Button::AppletIcon)
+            .on_press(Message::ToggleSettings);
 
-        let right_column = column![
-            container(self.view_media_player())
-                .padding(14)
-                .width(Length::Fill)
-                .class(style::glass_card_class()),
-            container(self.view_clock_widget())
-                .padding(14)
-                .width(Length::Fill)
-                .class(style::glass_card_class()),
-            container(self.view_notes_widget())
-                .padding(14)
-                .width(Length::Fill)
-                .class(style::glass_card_class()),
-        ]
-        .spacing(12)
-        .width(Length::FillPortion(11));
+            let mut header_items: Vec<Element<'_, Self::Message>> = vec![
+                column![
+                    text(self.now.format("%A, %B %-d").to_string()).size(18),
+                    text(self.now.format("%H:%M").to_string()).size(13),
+                ]
+                .spacing(2)
+                .into(),
+                space::horizontal().into(),
+            ];
 
-        let body = column![
-            header,
-            row![left_column, right_column]
-                .spacing(12)
-                .width(Length::Fill),
-        ]
-        .spacing(14)
-        .padding(18)
-        .width(Length::Fixed(720.0));
+            if self.config.show_mod_calendar {
+                header_items.push(self.view_system_badges());
+            }
+            header_items.push(settings_btn.into());
+
+            let header = row::with_children(header_items)
+                .spacing(8)
+                .align_y(Alignment::Center)
+                .width(Length::Fill);
+
+            let content_section: Element<'_, Self::Message> = if !self.config.has_any_popup_module() {
+                container(
+                    column![
+                        icon::from_name("preferences-system-symbolic").size(28),
+                        text("All modules hidden — open Settings to enable them").size(14),
+                        button::suggested("Open Settings").on_press(Message::ToggleSettings),
+                    ]
+                    .spacing(10)
+                    .align_x(Alignment::Center),
+                )
+                .padding(32)
+                .width(Length::Fill)
+                .align_x(Horizontal::Center)
+                .class(style::glass_card_class(palette))
+                .into()
+            } else {
+                let mut left_cards: Vec<Element<'_, Self::Message>> = Vec::new();
+                if self.config.show_mod_calendar {
+                    left_cards.push(
+                        container(calendar::view_calendar(&self.calendar, palette))
+                            .padding(14)
+                            .width(Length::Fill)
+                            .class(style::glass_card_class(palette))
+                            .into(),
+                    );
+                }
+                if self.config.show_mod_sysmon {
+                    left_cards.push(
+                        container(self.view_sysmon())
+                            .padding(14)
+                            .width(Length::Fill)
+                            .class(style::glass_card_class(palette))
+                            .into(),
+                    );
+                }
+
+                let mut right_cards: Vec<Element<'_, Self::Message>> = Vec::new();
+                if self.config.show_mod_media {
+                    right_cards.push(
+                        container(self.view_media_player())
+                            .padding(14)
+                            .width(Length::Fill)
+                            .class(style::glass_card_class(palette))
+                            .into(),
+                    );
+                }
+                if self.config.show_mod_clock_tools {
+                    right_cards.push(
+                        container(self.view_clock_widget())
+                            .padding(14)
+                            .width(Length::Fill)
+                            .class(style::glass_card_class(palette))
+                            .into(),
+                    );
+                }
+                if self.config.show_mod_notes {
+                    right_cards.push(
+                        container(self.view_notes_widget())
+                            .padding(14)
+                            .width(Length::Fill)
+                            .class(style::glass_card_class(palette))
+                            .into(),
+                    );
+                }
+
+                match (left_cards.is_empty(), right_cards.is_empty()) {
+                    (false, false) => row![
+                        column::with_children(left_cards)
+                            .spacing(12)
+                            .width(Length::FillPortion(10)),
+                        column::with_children(right_cards)
+                            .spacing(12)
+                            .width(Length::FillPortion(11)),
+                    ]
+                    .spacing(12)
+                    .width(Length::Fill)
+                    .into(),
+                    (false, true) => column::with_children(left_cards)
+                        .spacing(12)
+                        .width(Length::Fill)
+                        .into(),
+                    _ => column::with_children(right_cards)
+                        .spacing(12)
+                        .width(Length::Fill)
+                        .into(),
+                }
+            };
+
+            column![header, content_section]
+                .spacing(14)
+                .width(Length::Fill)
+                .into()
+        };
+
+        let body = container(inner)
+            .padding(18)
+            .width(Length::Fixed(720.0))
+            .class(style::popup_surface_class(palette));
 
         self.core
             .applet
-            .popup_container(scrollable(body).height(Length::Shrink))
+            .popup_container(body)
             .limits(
                 Limits::NONE
                     .min_width(680.0)
@@ -527,6 +764,7 @@ impl Application for IslandApplet {
 
 impl IslandApplet {
     fn view_system_badges(&self) -> Element<'_, Message> {
+        let palette = self.config.palette();
         let mut badges: Vec<Element<'_, Message>> = Vec::new();
 
         let battery_icon = if self.power.charging {
@@ -551,7 +789,7 @@ impl IslandApplet {
                 .align_y(Alignment::Center),
             )
             .padding([6, 10])
-            .class(style::badge_surface_class(self.power.charging))
+            .class(style::badge_surface_class(self.power.charging, palette))
             .into(),
         );
 
@@ -565,7 +803,7 @@ impl IslandApplet {
             "Hotspot Off".to_string()
         };
 
-        badges.push(
+        let hotspot_btn = button::custom(
             container(
                 row![
                     icon::from_name("network-wireless-hotspot-symbolic").size(15),
@@ -575,9 +813,13 @@ impl IslandApplet {
                 .align_y(Alignment::Center),
             )
             .padding([6, 10])
-            .class(style::badge_surface_class(self.network.hotspot_active))
-            .into(),
-        );
+            .class(style::badge_surface_class(self.network.hotspot_active, palette)),
+        )
+        .padding(0)
+        .class(cosmic::theme::Button::AppletIcon)
+        .on_press(Message::ToggleHotspot);
+
+        badges.push(hotspot_btn.into());
 
         row::with_children(badges)
             .spacing(8)
@@ -622,6 +864,7 @@ impl IslandApplet {
         percent: f32,
         is_cpu: bool,
     ) -> Element<'a, Message> {
+        let palette = self.config.palette();
         let clamped = percent.clamp(0.0, 100.0);
         let filled = clamped.round() as u16;
         let remaining = 100u16.saturating_sub(filled);
@@ -632,7 +875,7 @@ impl IslandApplet {
                 container(Space::new().width(Length::Fill).height(Length::Fixed(6.0)))
                     .width(Length::FillPortion(filled))
                     .height(Length::Fixed(6.0))
-                    .class(style::progress_fill_class(is_cpu))
+                    .class(style::progress_fill_class(is_cpu, palette))
                     .into(),
             );
         }
@@ -666,6 +909,7 @@ impl IslandApplet {
     }
 
     fn view_media_player(&self) -> Element<'_, Message> {
+        let palette = self.config.palette();
         let title_text = if self.media.title.is_empty() {
             "No active player".to_string()
         } else {
@@ -721,7 +965,7 @@ impl IslandApplet {
             )
             .width(Length::Fixed(48.0))
             .height(Length::Fixed(48.0))
-            .class(style::artwork_frame_class())
+            .class(style::artwork_frame_class(palette))
             .into()
         } else if self.media.is_playing() {
             container(self.view_eq_bars(true))
@@ -729,7 +973,7 @@ impl IslandApplet {
                 .height(Length::Fixed(48.0))
                 .align_x(Horizontal::Center)
                 .align_y(Vertical::Center)
-                .class(style::artwork_frame_class())
+                .class(style::artwork_frame_class(palette))
                 .into()
         } else {
             container(icon::from_name("audio-x-generic-symbolic").size(22))
@@ -737,7 +981,7 @@ impl IslandApplet {
                 .height(Length::Fixed(48.0))
                 .align_x(Horizontal::Center)
                 .align_y(Vertical::Center)
-                .class(style::artwork_frame_class())
+                .class(style::artwork_frame_class(palette))
                 .into()
         };
 
@@ -747,7 +991,7 @@ impl IslandApplet {
                 .height(Length::Fixed(32.0))
                 .align_x(Horizontal::Center)
                 .align_y(Vertical::Center)
-                .class(style::transport_button_circle_class()),
+                .class(style::transport_button_circle_class(palette)),
         )
         .padding(0)
         .class(cosmic::theme::Button::AppletIcon)
@@ -759,7 +1003,7 @@ impl IslandApplet {
                 .height(Length::Fixed(36.0))
                 .align_x(Horizontal::Center)
                 .align_y(Vertical::Center)
-                .class(style::play_button_circle_class()),
+                .class(style::play_button_circle_class(palette)),
         )
         .padding(0)
         .class(cosmic::theme::Button::AppletIcon)
@@ -771,7 +1015,7 @@ impl IslandApplet {
                 .height(Length::Fixed(32.0))
                 .align_x(Horizontal::Center)
                 .align_y(Vertical::Center)
-                .class(style::transport_button_circle_class()),
+                .class(style::transport_button_circle_class(palette)),
         )
         .padding(0)
         .class(cosmic::theme::Button::AppletIcon)
@@ -912,16 +1156,13 @@ impl IslandApplet {
                 );
 
                 let mut alarm_rows: Vec<Element<'_, Message>> = Vec::new();
-                for alarm in self.alarms.items() {
+                for alarm in self.alarms.items().iter().take(3) {
                     alarm_rows.push(self.view_alarm_row(alarm));
                 }
                 if alarm_rows.is_empty() {
                     alarm_rows.push(text("No alarms set.").size(12).into());
                 }
-                sections.push(container(scrollable(column::with_children(alarm_rows).spacing(4))
-                    .height(Length::Shrink))
-                    .max_height(132.0)
-                    .into());
+                sections.push(column::with_children(alarm_rows).spacing(4).into());
             }
         }
 
@@ -969,7 +1210,7 @@ impl IslandApplet {
         .align_y(Alignment::Center);
 
         let mut list_items: Vec<Element<'_, Message>> = Vec::new();
-        for note in self.notes.items() {
+        for note in self.notes.items().iter().take(5) {
             list_items.push(self.view_note_row(note));
         }
 
@@ -980,9 +1221,7 @@ impl IslandApplet {
         column![
             text("Quick Notes & Reminders").size(13),
             input_row,
-            container(scrollable(column::with_children(list_items).spacing(6))
-                .height(Length::Shrink))
-                .max_height(180.0),
+            column::with_children(list_items).spacing(6),
         ]
         .spacing(8)
         .width(Length::Fill)
@@ -1018,6 +1257,7 @@ impl IslandApplet {
     }
 
     fn view_eq_bars(&self, large: bool) -> Element<'_, Message> {
+        let palette = self.config.palette();
         let t = self.eq_phase;
         let (bar_w, gap, min_h, span_h, box_h) = if large {
             (4.0, 3, 5.0, 17.0, 22.0)
@@ -1029,9 +1269,13 @@ impl IslandApplet {
         let h3 = eq_bar_height(t, 1.05, 0.30, min_h, span_h);
 
         container(
-            row![eq_bar(bar_w, h1), eq_bar(bar_w, h2), eq_bar(bar_w, h3)]
-                .spacing(gap)
-                .align_y(Alignment::End),
+            row![
+                eq_bar(bar_w, h1, palette),
+                eq_bar(bar_w, h2, palette),
+                eq_bar(bar_w, h3, palette)
+            ]
+            .spacing(gap)
+            .align_y(Alignment::End),
         )
         .height(Length::Fixed(box_h))
         .align_y(Vertical::Bottom)
@@ -1048,7 +1292,7 @@ fn clock_tab_button<'a>(label: &'a str, tab: ClockTab, active: bool) -> Element<
     btn.on_press(Message::ClockTabSelected(tab)).into()
 }
 
-fn eq_bar(width: f32, height: f32) -> Element<'static, Message> {
+fn eq_bar(width: f32, height: f32, palette: crate::config::ThemePalette) -> Element<'static, Message> {
     container(
         Space::new()
             .width(Length::Fixed(width))
@@ -1056,7 +1300,7 @@ fn eq_bar(width: f32, height: f32) -> Element<'static, Message> {
     )
     .width(Length::Fixed(width))
     .height(Length::Fixed(height))
-    .class(style::eq_bar_class())
+    .class(style::eq_bar_class(palette))
     .into()
 }
 

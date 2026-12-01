@@ -133,3 +133,15 @@ async fn check_hotspot(conn: &Connection, nm_props: &PropertiesProxy<'_>) -> Net
 
     NetworkState::default()
 }
+
+pub async fn toggle_hotspot(currently_active: bool) {
+    let args: &[&str] = if currently_active {
+        &["connection", "down", "Hotspot"]
+    } else {
+        &["device", "wifi", "hotspot"]
+    };
+    let _ = tokio::process::Command::new("nmcli")
+        .args(args)
+        .output()
+        .await;
+}

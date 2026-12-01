@@ -89,7 +89,7 @@ impl CalendarState {
     }
 }
 
-pub fn view_calendar(state: &CalendarState) -> Element<'_, Message> {
+pub fn view_calendar(state: &CalendarState, palette: crate::config::ThemePalette) -> Element<'_, Message> {
     let nav = row![
         button::text(state.month_title())
             .on_press(Message::CalendarResetToday),
@@ -145,7 +145,7 @@ pub fn view_calendar(state: &CalendarState) -> Element<'_, Message> {
                 .height(Length::Fixed(28.0))
                 .align_x(Horizontal::Center)
                 .align_y(Vertical::Center)
-                .class(style::calendar_day_class(is_today, is_selected));
+                .class(style::calendar_day_class(is_today, is_selected, palette));
 
             let day_btn = button::custom(day_box)
                 .padding(0)

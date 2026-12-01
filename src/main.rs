@@ -1,9 +1,11 @@
 mod app;
 mod calendar;
+mod config;
 mod dbus_mpris;
 mod dbus_network;
 mod dbus_power;
 mod notes;
+mod settings_view;
 mod style;
 mod sysmon;
 mod timer;
