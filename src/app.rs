@@ -18,7 +18,7 @@ use cosmic::iced::window::Id;
 use cosmic::iced::{Alignment, ContentFit, Length, Limits, Rectangle, Subscription};
 use cosmic::surface::action::{app_popup, destroy_popup};
 use cosmic::surface::surface_task;
-use cosmic::widget::{button, column, container, icon, image, row, space, text, text_input, Space};
+use cosmic::widget::{button, column, container, icon, image, row, scrollable, space, text, text_input, Space};
 use cosmic::{Application, Element};
 use std::time::Duration;
 
@@ -50,6 +50,7 @@ pub struct IslandApplet {
     alarms: AlarmStore,
     alarm_draft_hour: u32,
     alarm_draft_minute: u32,
+    alarm_label_draft: String,
     notes: NoteStore,
     note_draft: String,
     eq_phase: f32,
@@ -103,6 +104,8 @@ pub enum Message {
     AlarmToggle(u64),
     AlarmDelete(u64),
     AlarmDismiss,
+    AlarmSnooze,
+    AlarmLabelDraft(String),
     EqTick,
     NoteDraftChanged(String),
     NoteAdd,
@@ -152,6 +155,7 @@ impl Application for IslandApplet {
             alarms: AlarmStore::load(),
             alarm_draft_hour: 7,
             alarm_draft_minute: 30,
+            alarm_label_draft: String::new(),
             notes: NoteStore::load(),
             note_draft: String::new(),
             eq_phase: 0.0,
@@ -437,7 +441,24 @@ impl Application for IslandApplet {
                 self.timer.adjust_seconds(delta);
             }
             Message::TimerTick => {
+                let was_running = self.timer.running;
                 self.timer.tick();
+                if was_running && self.timer.is_finished() {
+                    return Task::perform(
+                        async move {
+                            let _ = tokio::process::Command::new("notify-send")
+                                .args([
+                                    "-a",
+                                    "COSMIC Dynamic Island",
+                                    "Timer finished",
+                                    "Your countdown is complete.",
+                                ])
+                                .output()
+                                .await;
+                        },
+                        |_| cosmic::Action::App(Message::Noop),
+                    );
+                }
             }
             Message::StopwatchToggle => {
                 self.stopwatch.toggle();
@@ -458,8 +479,14 @@ impl Application for IslandApplet {
                 self.alarm_draft_minute = (self.alarm_draft_minute as i32 + delta).rem_euclid(60) as u32;
             }
             Message::AlarmAdd => {
-                let label = format!("Alarm {:02}:{:02}", self.alarm_draft_hour, self.alarm_draft_minute);
-                self.alarms.add(self.alarm_draft_hour, self.alarm_draft_minute, label);
+                let label = if self.alarm_label_draft.trim().is_empty() {
+                    format!("Alarm {:02}:{:02}", self.alarm_draft_hour, self.alarm_draft_minute)
+                } else {
+                    self.alarm_label_draft.trim().to_string()
+                };
+                self.alarms
+                    .add(self.alarm_draft_hour, self.alarm_draft_minute, label);
+                self.alarm_label_draft.clear();
             }
             Message::AlarmToggle(id) => {
                 self.alarms.toggle(id);
@@ -469,6 +496,12 @@ impl Application for IslandApplet {
             }
             Message::AlarmDismiss => {
                 self.alarms.dismiss();
+            }
+            Message::AlarmSnooze => {
+                self.alarms.snooze(self.now.hour(), self.now.minute(), 5);
+            }
+            Message::AlarmLabelDraft(value) => {
+                self.alarm_label_draft = value;
             }
             Message::EqTick => {
                 self.eq_phase = (self.eq_phase + 0.05) % 628.3185;
@@ -721,12 +754,13 @@ impl Application for IslandApplet {
                         container(self.view_clock_widget())
                             .padding(14)
                             .width(Length::Fill)
+                            .height(Length::Fill)
                             .class(style::glass_card_class(palette))
                             .into(),
                     );
                 }
                 if self.config.show_mod_notes {
-                    right_cards.push(
+                    left_cards.push(
                         container(self.view_notes_widget())
                             .padding(14)
                             .width(Length::Fill)
@@ -742,7 +776,8 @@ impl Application for IslandApplet {
                             .width(Length::FillPortion(10)),
                         column::with_children(right_cards)
                             .spacing(12)
-                            .width(Length::FillPortion(11)),
+                            .width(Length::FillPortion(11))
+                            .height(Length::Fill),
                     ]
                     .spacing(12)
                     .width(Length::Fill)
@@ -1074,7 +1109,22 @@ impl IslandApplet {
             ClockTab::Alarm => format!("{:02}:{:02}", self.alarm_draft_hour, self.alarm_draft_minute),
         };
 
-        let header_row = row![
+        let palette = self.config.palette();
+        let status = match self.clock_tab {
+            ClockTab::Timer => {
+                if self.timer.running {
+                    "Counting down".to_string()
+                } else if self.timer.is_finished() {
+                    "Finished".to_string()
+                } else {
+                    "Ready".to_string()
+                }
+            }
+            ClockTab::Stopwatch => format!("{} laps", self.stopwatch.laps.len()),
+            ClockTab::Alarm => "Next alarm".to_string(),
+        };
+
+        let tabs = row![
             clock_tab_button("Timer", ClockTab::Timer, self.clock_tab == ClockTab::Timer),
             clock_tab_button(
                 "Stopwatch",
@@ -1082,14 +1132,16 @@ impl IslandApplet {
                 self.clock_tab == ClockTab::Stopwatch,
             ),
             clock_tab_button("Alarm", ClockTab::Alarm, self.clock_tab == ClockTab::Alarm),
-            space::horizontal(),
-            text(readout).size(20),
         ]
         .spacing(6)
-        .align_y(Alignment::Center)
         .width(Length::Fill);
 
-        let mut sections: Vec<Element<'_, Message>> = vec![header_row.into()];
+        let readout_block = column![text(readout).size(30), text(status).size(11)]
+            .spacing(2)
+            .align_x(Alignment::Center)
+            .width(Length::Fill);
+
+        let mut sections: Vec<Element<'_, Message>> = vec![tabs.into(), readout_block.into()];
 
         if let Some(ringing) = self.alarms.ringing() {
             let banner = container(
@@ -1097,9 +1149,10 @@ impl IslandApplet {
                     icon::from_name("alarm-symbolic").size(14),
                     text(format!("{} ringing", ringing.formatted_time())).size(12),
                     space::horizontal(),
+                    button::standard("Snooze").on_press(Message::AlarmSnooze),
                     button::suggested("Dismiss").on_press(Message::AlarmDismiss),
                 ]
-                .spacing(8)
+                .spacing(6)
                 .align_y(Alignment::Center)
                 .width(Length::Fill),
             )
@@ -1111,32 +1164,26 @@ impl IslandApplet {
 
         match self.clock_tab {
             ClockTab::Timer => {
-                let toggle_label = if self.timer.running { "Pause" } else { "Start" };
                 sections.push(
                     row![
-                        button::standard("5m").on_press(Message::TimerPreset(300)),
-                        button::standard("15m").on_press(Message::TimerPreset(900)),
-                        button::standard("25m").on_press(Message::TimerPreset(1500)),
-                        button::standard("+1m").on_press(Message::TimerAdjust(60)),
-                        space::horizontal(),
-                        button::suggested(toggle_label).on_press(Message::TimerToggle),
-                        button::standard("Reset").on_press(Message::TimerReset),
+                        clock_button("1m", Message::TimerPreset(60), false),
+                        clock_button("5m", Message::TimerPreset(300), false),
+                        clock_button("15m", Message::TimerPreset(900), false),
+                        clock_button("25m", Message::TimerPreset(1500), false),
                     ]
                     .spacing(6)
-                    .align_y(Alignment::Center)
                     .width(Length::Fill)
                     .into(),
                 );
-            }
-            ClockTab::Stopwatch => {
-                let toggle_label = if self.stopwatch.running { "Pause" } else { "Start" };
+
+                let toggle_label = if self.timer.running { "Pause" } else { "Start" };
                 sections.push(
                     row![
-                        button::suggested(toggle_label).on_press(Message::StopwatchToggle),
-                        button::standard("Lap").on_press(Message::StopwatchLap),
-                        button::standard("Reset").on_press(Message::StopwatchReset),
-                        space::horizontal(),
-                        text(format!("{} laps", self.stopwatch.laps.len())).size(11),
+                        clock_button("-1m", Message::TimerAdjust(-60), false),
+                        clock_button("+1m", Message::TimerAdjust(60), false),
+                        clock_button("+5m", Message::TimerAdjust(300), false),
+                        clock_button(toggle_label, Message::TimerToggle, true),
+                        clock_button("Reset", Message::TimerReset, false),
                     ]
                     .spacing(6)
                     .align_y(Alignment::Center)
@@ -1144,34 +1191,98 @@ impl IslandApplet {
                     .into(),
                 );
 
-                if !self.stopwatch.laps.is_empty() {
+                let pct = (self.timer.progress() * 100.0).round() as u16;
+                let rem = 100u16.saturating_sub(pct);
+                let mut segs: Vec<Element<'_, Message>> = Vec::new();
+                if pct > 0 {
+                    segs.push(
+                        container(Space::new().width(Length::Fill).height(Length::Fixed(6.0)))
+                            .width(Length::FillPortion(pct))
+                            .height(Length::Fixed(6.0))
+                            .class(style::progress_fill_class(true, palette))
+                            .into(),
+                    );
+                }
+                if rem > 0 {
+                    segs.push(
+                        Space::new()
+                            .width(Length::FillPortion(rem))
+                            .height(Length::Fixed(6.0))
+                            .into(),
+                    );
+                }
+                sections.push(
+                    container(row::with_children(segs).width(Length::Fill))
+                        .width(Length::Fill)
+                        .height(Length::Fixed(6.0))
+                        .class(style::progress_track_class())
+                        .into(),
+                );
+            }
+            ClockTab::Stopwatch => {
+                let toggle_label = if self.stopwatch.running { "Pause" } else { "Start" };
+                sections.push(
+                    row![
+                        clock_button(toggle_label, Message::StopwatchToggle, true),
+                        clock_button("Lap", Message::StopwatchLap, false),
+                        clock_button("Reset", Message::StopwatchReset, false),
+                    ]
+                    .spacing(6)
+                    .align_y(Alignment::Center)
+                    .width(Length::Fill)
+                    .into(),
+                );
+
+                let entries = self.stopwatch.lap_entries();
+                if !entries.is_empty() {
                     let mut lap_rows: Vec<Element<'_, Message>> = Vec::new();
-                    let total_laps = self.stopwatch.laps.len();
-                    for (idx, lap_tenths) in self.stopwatch.laps.iter().take(3).enumerate() {
-                        let lap_num = total_laps.saturating_sub(idx);
-                        let lap_text = Stopwatch::format_tenths(*lap_tenths);
+                    for (num, split, total) in entries {
                         lap_rows.push(
                             row![
-                                text(format!("Lap {}", lap_num)).size(12),
+                                text(format!("Lap {}", num)).size(12),
                                 space::horizontal(),
-                                text(lap_text).size(12),
+                                text(Stopwatch::format_tenths(split)).size(12),
+                                text(Stopwatch::format_tenths(total)).size(11),
                             ]
+                            .spacing(8)
                             .width(Length::Fill)
                             .into(),
                         );
                     }
-                    sections.push(column::with_children(lap_rows).spacing(4).into());
+                    sections.push(
+                        scrollable(column::with_children(lap_rows).spacing(4))
+                            .height(Length::Fixed(84.0))
+                            .into(),
+                    );
                 }
             }
             ClockTab::Alarm => {
                 sections.push(
                     row![
-                        button::standard("-h").on_press(Message::AlarmAdjustHour(-1)),
-                        button::standard("+h").on_press(Message::AlarmAdjustHour(1)),
-                        button::standard("-5m").on_press(Message::AlarmAdjustMinute(-5)),
-                        button::standard("+5m").on_press(Message::AlarmAdjustMinute(5)),
-                        button::standard("+1m").on_press(Message::AlarmAdjustMinute(1)),
+                        step_button("-h", Message::AlarmAdjustHour(-1)),
+                        container(text(format!("{:02}", self.alarm_draft_hour)).size(16))
+                            .width(Length::Fixed(30.0))
+                            .align_x(Horizontal::Center),
+                        step_button("+h", Message::AlarmAdjustHour(1)),
                         space::horizontal(),
+                        step_button("-m", Message::AlarmAdjustMinute(-1)),
+                        container(text(format!("{:02}", self.alarm_draft_minute)).size(16))
+                            .width(Length::Fixed(30.0))
+                            .align_x(Horizontal::Center),
+                        step_button("+m", Message::AlarmAdjustMinute(1)),
+                    ]
+                    .spacing(6)
+                    .align_y(Alignment::Center)
+                    .width(Length::Fill)
+                    .into(),
+                );
+
+                sections.push(
+                    row![
+                        text_input("Alarm label (optional)", &self.alarm_label_draft)
+                            .on_input(Message::AlarmLabelDraft)
+                            .on_submit(|_| Message::AlarmAdd)
+                            .width(Length::Fill),
                         button::suggested("Add").on_press(Message::AlarmAdd),
                     ]
                     .spacing(6)
@@ -1181,18 +1292,22 @@ impl IslandApplet {
                 );
 
                 let mut alarm_rows: Vec<Element<'_, Message>> = Vec::new();
-                for alarm in self.alarms.items().iter().take(3) {
+                for alarm in self.alarms.items() {
                     alarm_rows.push(self.view_alarm_row(alarm));
                 }
                 if alarm_rows.is_empty() {
                     alarm_rows.push(text("No alarms set.").size(12).into());
                 }
-                sections.push(column::with_children(alarm_rows).spacing(4).into());
+                sections.push(
+                    scrollable(column::with_children(alarm_rows).spacing(4))
+                        .height(Length::Fixed(96.0))
+                        .into(),
+                );
             }
         }
 
         column::with_children(sections)
-            .spacing(10)
+            .spacing(8)
             .width(Length::Fill)
             .into()
     }
@@ -1314,7 +1429,45 @@ fn clock_tab_button<'a>(label: &'a str, tab: ClockTab, active: bool) -> Element<
     } else {
         button::standard(label)
     };
-    btn.on_press(Message::ClockTabSelected(tab)).into()
+    btn.on_press(Message::ClockTabSelected(tab))
+        .width(Length::FillPortion(1))
+        .into()
+}
+
+/// Compact fixed-width stepper button with a centered label.
+fn step_button<'a>(label: &'a str, msg: Message) -> Element<'a, Message> {
+    button::custom(
+        container(text(label).size(13))
+            .width(Length::Fill)
+            .height(Length::Fixed(30.0))
+            .align_x(Horizontal::Center)
+            .align_y(Vertical::Center),
+    )
+    .padding(0)
+    .width(Length::Fixed(36.0))
+    .class(cosmic::theme::Button::Standard)
+    .on_press(msg)
+    .into()
+}
+
+/// Uniform, equal-width control button with a perfectly centered label.
+fn clock_button<'a>(label: &'a str, msg: Message, primary: bool) -> Element<'a, Message> {
+    button::custom(
+        container(text(label).size(13))
+            .width(Length::Fill)
+            .height(Length::Fixed(30.0))
+            .align_x(Horizontal::Center)
+            .align_y(Vertical::Center),
+    )
+    .padding(0)
+    .width(Length::FillPortion(1))
+    .class(if primary {
+        cosmic::theme::Button::Suggested
+    } else {
+        cosmic::theme::Button::Standard
+    })
+    .on_press(msg)
+    .into()
 }
 
 fn eq_bar(width: f32, height: f32, palette: crate::config::ThemePalette) -> Element<'static, Message> {
