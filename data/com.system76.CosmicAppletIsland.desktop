@@ -10,5 +10,4 @@ Icon=com.system76.CosmicAppletIsland
 StartupNotify=true
 NoDisplay=true
 X-CosmicApplet=true
-X-CosmicShrinkable=true
 X-CosmicHoverPopup=Auto
