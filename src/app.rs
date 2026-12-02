@@ -15,7 +15,7 @@ use cosmic::iced::alignment::{Horizontal, Vertical};
 use cosmic::iced::futures::channel::mpsc;
 use cosmic::iced::futures::SinkExt;
 use cosmic::iced::window::Id;
-use cosmic::iced::{Alignment, ContentFit, Length, Limits, Subscription};
+use cosmic::iced::{Alignment, ContentFit, Length, Limits, Rectangle, Subscription};
 use cosmic::surface::action::{app_popup, destroy_popup};
 use cosmic::surface::surface_task;
 use cosmic::widget::{button, column, container, icon, image, row, space, text, text_input, Space};
@@ -23,6 +23,11 @@ use cosmic::{Application, Element};
 use std::time::Duration;
 
 pub const APP_ID: &str = "com.system76.CosmicAppletIsland";
+
+/// Fixed width of the applet window. The pill is centered inside it, and the
+/// popup anchors to its center, so both land exactly at the display center
+/// when the applet is in the panel's center section.
+const ISLAND_WINDOW_WIDTH: f32 = 520.0;
 
 pub struct IslandApplet {
     core: Core,
@@ -243,6 +248,20 @@ impl Application for IslandApplet {
                             .max_width(760.0)
                             .min_height(1.0)
                             .max_height(820.0);
+                        // Anchor across the whole (fixed-width) applet window so
+                        // the popup is centered under the pill / display center.
+                        let anchor_h = app
+                            .core
+                            .applet
+                            .suggested_bounds
+                            .map(|b| b.height)
+                            .unwrap_or(32.0);
+                        popup_settings.positioner.anchor_rect = Rectangle {
+                            x: 0,
+                            y: 0,
+                            width: ISLAND_WINDOW_WIDTH as i32,
+                            height: anchor_h.round() as i32,
+                        };
                         popup_settings
                     },
                     None,
@@ -488,7 +507,7 @@ impl Application for IslandApplet {
                         .width(Length::Fixed(16.0))
                         .height(Length::Fixed(16.0))
                         .content_fit(ContentFit::Cover)
-                        .border_radius(4.0)
+                        .border_radius(cosmic::theme::active().cosmic().corner_radii.radius_xs)
                         .into(),
                 );
             }
@@ -598,7 +617,13 @@ impl Application for IslandApplet {
             .class(cosmic::theme::Button::AppletIcon)
             .on_press_down(Message::TogglePopup);
 
-        self.core.applet.autosize_window(trigger).into()
+        // Fixed-width window with the pill centered inside it, so the island
+        // (and its popup) sit exactly at the display center.
+        let centered = container(trigger)
+            .width(Length::Fixed(ISLAND_WINDOW_WIDTH))
+            .align_x(Horizontal::Center);
+
+        self.core.applet.autosize_window(centered).into()
     }
 
     fn view_window(&self, _id: Id) -> Element<'_, Self::Message> {
@@ -961,7 +986,7 @@ impl IslandApplet {
                     .width(Length::Fixed(48.0))
                     .height(Length::Fixed(48.0))
                     .content_fit(ContentFit::Cover)
-                    .border_radius(12.0),
+                    .border_radius(cosmic::theme::active().cosmic().corner_radii.radius_s),
             )
             .width(Length::Fixed(48.0))
             .height(Length::Fixed(48.0))
