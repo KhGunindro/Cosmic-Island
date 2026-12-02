@@ -1,11 +1,12 @@
 use crate::config::ThemePalette;
-use cosmic::iced::{Background, Border, Color, Shadow, Vector};
+use cosmic::iced::{Background, Border, Color, Shadow};
 use cosmic::theme;
 use cosmic::widget::container;
 use cosmic::Theme;
 
 pub fn popup_surface_class(palette: ThemePalette) -> theme::Container<'static> {
     theme::Container::custom(move |theme: &Theme| {
+        let radius = theme.cosmic().corner_radii.radius_m.into();
         if palette.use_custom {
             let bg = Color::from_rgba(
                 palette.background.r,
@@ -25,7 +26,7 @@ pub fn popup_surface_class(palette: ThemePalette) -> theme::Container<'static> {
                 border: Border {
                     color: border_color,
                     width: 1.0,
-                    radius: 20.0.into(),
+                    radius,
                 },
                 shadow: Shadow::default(),
                 icon_color: Some(palette.foreground),
@@ -34,105 +35,54 @@ pub fn popup_surface_class(palette: ThemePalette) -> theme::Container<'static> {
         }
 
         let cosmic = theme.cosmic();
-        let (bg, border_color) = if cosmic.is_dark {
-            (
-                Color::from_rgba(0.08, 0.09, 0.12, 0.72),
-                Color::from_rgba(1.0, 1.0, 1.0, 0.12),
-            )
-        } else {
-            (
-                Color::from_rgba(0.96, 0.97, 0.99, 0.74),
-                Color::from_rgba(0.08, 0.09, 0.12, 0.10),
-            )
-        };
+        let surface = cosmic.background(true);
+        let bg = Color::from(surface.base);
+        let border_color = Color::from(surface.divider);
+        let on = Color::from(surface.on);
         container::Style {
-            text_color: None,
+            text_color: Some(on),
             background: Some(Background::Color(bg)),
             border: Border {
                 color: border_color,
                 width: 1.0,
-                radius: 20.0.into(),
+                radius,
             },
             shadow: Shadow::default(),
-            icon_color: None,
+            icon_color: Some(on),
             snap: true,
         }
     })
 }
 
-pub fn idle_pill_class(expanded: bool, palette: ThemePalette) -> theme::Container<'static> {
+pub fn idle_pill_class(_expanded: bool, palette: ThemePalette) -> theme::Container<'static> {
     theme::Container::custom(move |theme: &Theme| {
-        if palette.use_custom {
-            let alpha = if expanded {
-                (palette.opacity + 0.12).min(0.98)
-            } else {
-                (palette.opacity + 0.06).min(0.95)
-            };
-            let bg = Color::from_rgba(
-                palette.background.r,
-                palette.background.g,
-                palette.background.b,
-                alpha,
-            );
-            let border_color = Color::from_rgba(
-                palette.accent.r,
-                palette.accent.g,
-                palette.accent.b,
-                if expanded { 0.60 } else { 0.28 },
-            );
-            return container::Style {
-                text_color: Some(palette.foreground),
-                background: Some(Background::Color(bg)),
-                border: Border {
-                    color: border_color,
-                    width: 1.0,
-                    radius: 999.0.into(),
-                },
-                shadow: Shadow {
-                    color: Color::from_rgba(0.0, 0.0, 0.0, 0.24),
-                    offset: Vector::new(0.0, 2.0),
-                    blur_radius: 8.0,
-                },
-                icon_color: Some(palette.foreground),
-                snap: true,
-            };
-        }
-
-        let cosmic = theme.cosmic();
-        let is_dark = cosmic.is_dark;
-        let bg = if expanded {
-            if is_dark {
-                Color::from_rgba(0.16, 0.17, 0.20, 0.92)
-            } else {
-                Color::from_rgba(0.10, 0.11, 0.13, 0.92)
-            }
-        } else if is_dark {
-            Color::from_rgba(0.08, 0.09, 0.11, 0.84)
+        // The pill itself is fully transparent so it blends into the panel.
+        // Individual indicator chips (e.g. the music chip) keep their own
+        // backgrounds. Corner radius still follows the system theme.
+        let radius = theme.cosmic().corner_radii.radius_xl.into();
+        let (text_color, icon_color) = if palette.use_custom {
+            (Some(palette.foreground), Some(palette.foreground))
         } else {
-            Color::from_rgba(0.07, 0.08, 0.10, 0.88)
+            (None, None)
         };
-        let border_color = Color::from_rgba(1.0, 1.0, 1.0, if expanded { 0.22 } else { 0.12 });
         container::Style {
-            text_color: Some(Color::WHITE),
-            background: Some(Background::Color(bg)),
+            text_color,
+            background: None,
             border: Border {
-                color: border_color,
-                width: 1.0,
-                radius: 999.0.into(),
+                color: Color::TRANSPARENT,
+                width: 0.0,
+                radius,
             },
-            shadow: Shadow {
-                color: Color::from_rgba(0.0, 0.0, 0.0, 0.24),
-                offset: Vector::new(0.0, 2.0),
-                blur_radius: 8.0,
-            },
-            icon_color: Some(Color::WHITE),
+            shadow: Shadow::default(),
+            icon_color,
             snap: true,
         }
     })
 }
 
 pub fn indicator_chip_class(palette: ThemePalette) -> theme::Container<'static> {
-    theme::Container::custom(move |_theme: &Theme| {
+    theme::Container::custom(move |theme: &Theme| {
+        let radius = theme.cosmic().corner_radii.radius_xl.into();
         let fg = if palette.use_custom {
             palette.foreground
         } else {
@@ -154,7 +104,7 @@ pub fn indicator_chip_class(palette: ThemePalette) -> theme::Container<'static> 
             border: Border {
                 color: border,
                 width: 0.75,
-                radius: 999.0.into(),
+                radius,
             },
             shadow: Shadow::default(),
             icon_color: Some(fg),
@@ -164,7 +114,8 @@ pub fn indicator_chip_class(palette: ThemePalette) -> theme::Container<'static> 
 }
 
 pub fn eq_bar_class(palette: ThemePalette) -> theme::Container<'static> {
-    theme::Container::custom(move |_theme: &Theme| {
+    theme::Container::custom(move |theme: &Theme| {
+        let radius = theme.cosmic().corner_radii.radius_xl.into();
         let color = if palette.use_custom {
             palette.accent
         } else {
@@ -176,7 +127,7 @@ pub fn eq_bar_class(palette: ThemePalette) -> theme::Container<'static> {
             border: Border {
                 color: Color::TRANSPARENT,
                 width: 0.0,
-                radius: 999.0.into(),
+                radius,
             },
             shadow: Shadow::default(),
             icon_color: None,
@@ -186,13 +137,13 @@ pub fn eq_bar_class(palette: ThemePalette) -> theme::Container<'static> {
 }
 
 pub fn timer_chip_class() -> theme::Container<'static> {
-    theme::Container::custom(|_theme: &Theme| container::Style {
+    theme::Container::custom(|theme: &Theme| container::Style {
         text_color: Some(Color::from_rgb(0.99, 0.90, 0.54)),
         background: Some(Background::Color(Color::from_rgba(0.98, 0.75, 0.14, 0.18))),
         border: Border {
             color: Color::from_rgba(0.98, 0.75, 0.14, 0.28),
             width: 0.75,
-            radius: 999.0.into(),
+            radius: theme.cosmic().corner_radii.radius_xl.into(),
         },
         shadow: Shadow::default(),
         icon_color: Some(Color::from_rgb(0.99, 0.90, 0.54)),
@@ -201,13 +152,13 @@ pub fn timer_chip_class() -> theme::Container<'static> {
 }
 
 pub fn charging_chip_class() -> theme::Container<'static> {
-    theme::Container::custom(|_theme: &Theme| container::Style {
+    theme::Container::custom(|theme: &Theme| container::Style {
         text_color: Some(Color::from_rgb(0.65, 0.95, 0.81)),
         background: Some(Background::Color(Color::from_rgba(0.20, 0.83, 0.60, 0.18))),
         border: Border {
             color: Color::from_rgba(0.20, 0.83, 0.60, 0.28),
             width: 0.75,
-            radius: 999.0.into(),
+            radius: theme.cosmic().corner_radii.radius_xl.into(),
         },
         shadow: Shadow::default(),
         icon_color: Some(Color::from_rgb(0.65, 0.95, 0.81)),
@@ -216,13 +167,13 @@ pub fn charging_chip_class() -> theme::Container<'static> {
 }
 
 pub fn hotspot_chip_class() -> theme::Container<'static> {
-    theme::Container::custom(|_theme: &Theme| container::Style {
+    theme::Container::custom(|theme: &Theme| container::Style {
         text_color: Some(Color::from_rgb(0.73, 0.90, 0.99)),
         background: Some(Background::Color(Color::from_rgba(0.22, 0.74, 0.97, 0.20))),
         border: Border {
             color: Color::from_rgba(0.22, 0.74, 0.97, 0.30),
             width: 0.75,
-            radius: 999.0.into(),
+            radius: theme.cosmic().corner_radii.radius_xl.into(),
         },
         shadow: Shadow::default(),
         icon_color: Some(Color::from_rgb(0.73, 0.90, 0.99)),
@@ -232,6 +183,7 @@ pub fn hotspot_chip_class() -> theme::Container<'static> {
 
 pub fn play_button_circle_class(palette: ThemePalette) -> theme::Container<'static> {
     theme::Container::custom(move |theme: &Theme| {
+        let radius = theme.cosmic().corner_radii.radius_xl.into();
         if palette.use_custom {
             let fg = Color::from_rgb(0.05, 0.06, 0.08);
             return container::Style {
@@ -240,7 +192,7 @@ pub fn play_button_circle_class(palette: ThemePalette) -> theme::Container<'stat
                 border: Border {
                     color: Color::TRANSPARENT,
                     width: 0.0,
-                    radius: 999.0.into(),
+                    radius,
                 },
                 shadow: Shadow::default(),
                 icon_color: Some(fg),
@@ -266,7 +218,7 @@ pub fn play_button_circle_class(palette: ThemePalette) -> theme::Container<'stat
             border: Border {
                 color: Color::TRANSPARENT,
                 width: 0.0,
-                radius: 999.0.into(),
+                radius,
             },
             shadow: Shadow::default(),
             icon_color: Some(fg),
@@ -277,6 +229,7 @@ pub fn play_button_circle_class(palette: ThemePalette) -> theme::Container<'stat
 
 pub fn transport_button_circle_class(palette: ThemePalette) -> theme::Container<'static> {
     theme::Container::custom(move |theme: &Theme| {
+        let radius = theme.cosmic().corner_radii.radius_xl.into();
         if palette.use_custom {
             let bg = Color::from_rgba(
                 palette.foreground.r,
@@ -290,7 +243,7 @@ pub fn transport_button_circle_class(palette: ThemePalette) -> theme::Container<
                 border: Border {
                     color: Color::TRANSPARENT,
                     width: 0.0,
-                    radius: 999.0.into(),
+                    radius,
                 },
                 shadow: Shadow::default(),
                 icon_color: Some(palette.foreground),
@@ -310,7 +263,7 @@ pub fn transport_button_circle_class(palette: ThemePalette) -> theme::Container<
             border: Border {
                 color: Color::TRANSPARENT,
                 width: 0.0,
-                radius: 999.0.into(),
+                radius,
             },
             shadow: Shadow::default(),
             icon_color: None,
@@ -321,6 +274,7 @@ pub fn transport_button_circle_class(palette: ThemePalette) -> theme::Container<
 
 pub fn glass_card_class(palette: ThemePalette) -> theme::Container<'static> {
     theme::Container::custom(move |theme: &Theme| {
+        let radius = theme.cosmic().corner_radii.radius_m.into();
         if palette.use_custom {
             let bg = Color::from_rgba(
                 palette.foreground.r,
@@ -340,7 +294,7 @@ pub fn glass_card_class(palette: ThemePalette) -> theme::Container<'static> {
                 border: Border {
                     color: border,
                     width: 1.0,
-                    radius: 16.0.into(),
+                    radius,
                 },
                 shadow: Shadow::default(),
                 icon_color: Some(palette.foreground),
@@ -349,24 +303,16 @@ pub fn glass_card_class(palette: ThemePalette) -> theme::Container<'static> {
         }
 
         let cosmic = theme.cosmic();
-        let (bg, border) = if cosmic.is_dark {
-            (
-                Color::from_rgba(1.0, 1.0, 1.0, 0.06),
-                Color::from_rgba(1.0, 1.0, 1.0, 0.10),
-            )
-        } else {
-            (
-                Color::from_rgba(1.0, 1.0, 1.0, 0.56),
-                Color::from_rgba(0.08, 0.09, 0.12, 0.08),
-            )
-        };
+        let component = &cosmic.background(true).component;
+        let bg = Color::from(component.base);
+        let border = Color::from(component.divider);
         container::Style {
             text_color: None,
             background: Some(Background::Color(bg)),
             border: Border {
                 color: border,
                 width: 1.0,
-                radius: 16.0.into(),
+                radius,
             },
             shadow: Shadow::default(),
             icon_color: None,
@@ -378,6 +324,7 @@ pub fn glass_card_class(palette: ThemePalette) -> theme::Container<'static> {
 pub fn badge_surface_class(active: bool, palette: ThemePalette) -> theme::Container<'static> {
     theme::Container::custom(move |theme: &Theme| {
         let cosmic = theme.cosmic();
+        let radius = cosmic.corner_radii.radius_xl.into();
         let (ar, ag, ab) = if palette.use_custom {
             (palette.accent.r, palette.accent.g, palette.accent.b)
         } else {
@@ -415,7 +362,7 @@ pub fn badge_surface_class(active: bool, palette: ThemePalette) -> theme::Contai
             border: Border {
                 color: border,
                 width: 1.0,
-                radius: 999.0.into(),
+                radius,
             },
             shadow: Shadow::default(),
             icon_color: if palette.use_custom {
@@ -430,6 +377,7 @@ pub fn badge_surface_class(active: bool, palette: ThemePalette) -> theme::Contai
 
 pub fn artwork_frame_class(palette: ThemePalette) -> theme::Container<'static> {
     theme::Container::custom(move |theme: &Theme| {
+        let radius = theme.cosmic().corner_radii.radius_s.into();
         let (ar, ag, ab) = if palette.use_custom {
             (palette.accent.r, palette.accent.g, palette.accent.b)
         } else {
@@ -442,7 +390,7 @@ pub fn artwork_frame_class(palette: ThemePalette) -> theme::Container<'static> {
             border: Border {
                 color: Color::from_rgba(1.0, 1.0, 1.0, 0.14),
                 width: 1.0,
-                radius: 12.0.into(),
+                radius,
             },
             shadow: Shadow::default(),
             icon_color: Some(Color::WHITE),
@@ -457,6 +405,7 @@ pub fn calendar_day_class(
     palette: ThemePalette,
 ) -> theme::Container<'static> {
     theme::Container::custom(move |theme: &Theme| {
+        let radius = theme.cosmic().corner_radii.radius_xl.into();
         let (ar, ag, ab) = if palette.use_custom {
             (palette.accent.r, palette.accent.g, palette.accent.b)
         } else {
@@ -469,7 +418,7 @@ pub fn calendar_day_class(
                 Border {
                     color: Color::TRANSPARENT,
                     width: 0.0,
-                    radius: 999.0.into(),
+                    radius,
                 },
                 Some(Color::from_rgb(0.05, 0.07, 0.10)),
             )
@@ -479,7 +428,7 @@ pub fn calendar_day_class(
                 Border {
                     color: Color::from_rgba(ar, ag, ab, 0.55),
                     width: 1.0,
-                    radius: 999.0.into(),
+                    radius,
                 },
                 if palette.use_custom {
                     Some(palette.foreground)
@@ -493,7 +442,7 @@ pub fn calendar_day_class(
                 Border {
                     color: Color::TRANSPARENT,
                     width: 0.0,
-                    radius: 999.0.into(),
+                    radius,
                 },
                 if palette.use_custom {
                     Some(palette.foreground)
@@ -526,7 +475,7 @@ pub fn progress_track_class() -> theme::Container<'static> {
             border: Border {
                 color: Color::TRANSPARENT,
                 width: 0.0,
-                radius: 999.0.into(),
+                radius: theme.cosmic().corner_radii.radius_xl.into(),
             },
             shadow: Shadow::default(),
             icon_color: None,
@@ -536,7 +485,8 @@ pub fn progress_track_class() -> theme::Container<'static> {
 }
 
 pub fn progress_fill_class(is_cpu: bool, palette: ThemePalette) -> theme::Container<'static> {
-    theme::Container::custom(move |_theme: &Theme| {
+    theme::Container::custom(move |theme: &Theme| {
+        let radius = theme.cosmic().corner_radii.radius_xl.into();
         let color = if is_cpu {
             if palette.use_custom {
                 palette.accent
@@ -552,7 +502,7 @@ pub fn progress_fill_class(is_cpu: bool, palette: ThemePalette) -> theme::Contai
             border: Border {
                 color: Color::TRANSPARENT,
                 width: 0.0,
-                radius: 999.0.into(),
+                radius,
             },
             shadow: Shadow::default(),
             icon_color: None,
@@ -562,7 +512,7 @@ pub fn progress_fill_class(is_cpu: bool, palette: ThemePalette) -> theme::Contai
 }
 
 pub fn swatch_dot_class(color: Color, active: bool) -> theme::Container<'static> {
-    theme::Container::custom(move |_theme: &Theme| container::Style {
+    theme::Container::custom(move |theme: &Theme| container::Style {
         text_color: None,
         background: Some(Background::Color(color)),
         border: Border {
@@ -572,7 +522,7 @@ pub fn swatch_dot_class(color: Color, active: bool) -> theme::Container<'static>
                 Color::from_rgba(1.0, 1.0, 1.0, 0.30)
             },
             width: if active { 2.0 } else { 1.0 },
-            radius: 999.0.into(),
+            radius: theme.cosmic().corner_radii.radius_xl.into(),
         },
         shadow: Shadow::default(),
         icon_color: None,
@@ -581,13 +531,13 @@ pub fn swatch_dot_class(color: Color, active: bool) -> theme::Container<'static>
 }
 
 pub fn stopwatch_chip_class() -> theme::Container<'static> {
-    theme::Container::custom(|_theme: &Theme| container::Style {
+    theme::Container::custom(|theme: &Theme| container::Style {
         text_color: Some(Color::from_rgb(0.84, 0.78, 1.0)),
         background: Some(Background::Color(Color::from_rgba(0.55, 0.36, 0.96, 0.22))),
         border: Border {
             color: Color::from_rgba(0.55, 0.36, 0.96, 0.36),
             width: 0.75,
-            radius: 999.0.into(),
+            radius: theme.cosmic().corner_radii.radius_xl.into(),
         },
         shadow: Shadow::default(),
         icon_color: Some(Color::from_rgb(0.84, 0.78, 1.0)),
@@ -596,13 +546,13 @@ pub fn stopwatch_chip_class() -> theme::Container<'static> {
 }
 
 pub fn alarm_ring_chip_class() -> theme::Container<'static> {
-    theme::Container::custom(|_theme: &Theme| container::Style {
+    theme::Container::custom(|theme: &Theme| container::Style {
         text_color: Some(Color::from_rgb(1.0, 0.80, 0.82)),
         background: Some(Background::Color(Color::from_rgba(0.96, 0.25, 0.37, 0.24))),
         border: Border {
             color: Color::from_rgba(0.96, 0.25, 0.37, 0.42),
             width: 0.75,
-            radius: 999.0.into(),
+            radius: theme.cosmic().corner_radii.radius_xl.into(),
         },
         shadow: Shadow::default(),
         icon_color: Some(Color::from_rgb(1.0, 0.80, 0.82)),
